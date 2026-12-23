@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseRobots, isAllowed, matches } from '../src/robots.js';
-import { analyze, coverage, readJsonLd, countQuotes, countFigures, compare, toMarkdown } from '../src/analyze.js';
+import { pickPages, analyzeSite } from '../src/site.js';
+import { shorten, analyze, coverage, readJsonLd, countQuotes, countFigures, compare, toMarkdown } from '../src/analyze.js';
 
 test('robots: grupo propio frente a comodín, y agentes agrupados', () => {
   const g = parseRobots('User-agent: *\nDisallow: /\n\nUser-agent: GPTBot\nUser-agent: OAI-SearchBot\nAllow: /');
@@ -109,4 +110,45 @@ test('comparación: gana el mejor valor y lo desconocido no compite', () => {
 });
 test('el informe incluye las dos secciones', () => {
   assert.match(toMarkdown(analyze(base())), /## SEO[\s\S]+## GEO[\s\S]+GPTBot/);
+});
+
+test('el código propuesto escapa el texto de la página', () => {
+  const r = analyze(base({ description: '', titles: [], headings: [{ level: 1, text: '</title><script>' }], firstParagraph: 'Dice "hola" & <b>adiós</b>' }));
+  assert.equal(find(r, /Falta el título/).fix.code, '<title>&lt;/title&gt;&lt;script&gt;</title>');
+  assert.equal(find(r, /Falta la descripción/).fix.code, '<meta name="description" content="Dice &quot;hola&quot; &amp; &lt;b&gt;adiós&lt;/b&gt;">');
+  const art = analyze(base({ titles: ['</script>'], jsonLd: ['{"@type":"Article"}'] }));
+  assert.equal(find(art, /Falta autoría/).fix.code.match(/<\/script>/g).length, 1);
+});
+test('el robots.txt propuesto desbloquea a esos robots', () => {
+  const r = analyze(base({ robots: { status: 200, text: 'User-agent: *\nDisallow: /' } }));
+  const groups = parseRobots(find(r, /No deja entrar/).fix.code);
+  for (const b of ['Googlebot', 'OAI-SearchBot', 'PerplexityBot']) assert.equal(isAllowed(groups, b, '/x'), true);
+});
+test('acortar no parte palabras', () => {
+  assert.equal(shorten('uno dos, tres', 9), 'uno dos…');
+  assert.equal(shorten('corto'), 'corto');
+});
+test('sitio: elige una muestra repartida y respeta robots.txt', () => {
+  const urls = Array.from({ length: 100 }, (_, i) => `https://a.es/p${i}`).concat('https://a.es/x.pdf', 'https://a.es/privado/1', 'https://a.es/p1#ancla');
+  const { pages, total } = pickPages({ urls, robots: 'User-agent: *\nDisallow: /privado', current: 'https://a.es/p5#x' }, 12);
+  assert.equal(pages.length, 12);
+  assert.equal(total, 101);
+  assert.deepEqual(pages.slice(0, 2), ['https://a.es/', 'https://a.es/p5']);
+  assert.equal(new Set(pages).size, 12);
+  assert.ok(pages.some((p) => +p.split('/p')[1] > 80));
+  assert.ok(!pages.some((p) => /pdf|privado/.test(p)));
+});
+test('sitio: agrupa problemas y no confunde un bloqueo con una página rota', () => {
+  const ok = { status: 200, html: true, redirected: false, title: 'T', description: 'D', h1: 1, words: 200, robotsMeta: '', xRobots: '' };
+  const s = analyzeSite([
+    { ...ok, url: 'a' }, { ...ok, url: 'b', description: 'E' }, { ...ok, url: 'c', redirected: true }, { ...ok, url: 'https://a.es/v', canonical: 'https://a.es/w' },
+    { url: 'd', status: 404, html: true }, { url: 'e', status: 403, html: true }, { url: 'f', status: 0 },
+    { ...ok, url: 'g', title: 'G', description: '', words: 3, robotsMeta: 'NOINDEX, follow' },
+  ], 'sitemap');
+  const of = (re) => s.issues.find((i) => re.test(i.title))?.urls;
+  assert.deepEqual(of(/con error/), ['d']);
+  assert.deepEqual(of(/título repetido/), ['a', 'b']);
+  assert.deepEqual(of(/no salir/), ['g']);
+  assert.equal(of(/sin descripción/), undefined);
+  assert.deepEqual(of(/no se pudieron leer/), ['e', 'f']);
 });

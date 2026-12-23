@@ -86,6 +86,7 @@
     authorMark: !!document.querySelector('[rel~="author"],[itemprop="author"]') || !!meta('author') || !!meta('article:author'),
     dateMark: !!document.querySelector('time[datetime],[itemprop="datePublished"],[itemprop="dateModified"]')
       || !!meta('article:published_time') || !!meta('article:modified_time'),
+    firstParagraph: ([...(main?.querySelectorAll('p') || [])].map(textOf).find((t) => t.length >= 60) || '').slice(0, 600),
     mainText: textOf(main).slice(0, 500_000),
     quoteElements: main ? main.querySelectorAll('blockquote,q').length : 0,
     externalLinks: main ? new Set([...main.querySelectorAll('a[href]')].filter(isExternal).map((a) => a.href)).size : 0,

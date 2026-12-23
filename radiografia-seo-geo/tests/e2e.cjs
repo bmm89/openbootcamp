@@ -17,7 +17,8 @@ const html = `<!doctype html><html lang="es"><head><title>Guía de rehabilitaci�
 (async () => {
   const server = http.createServer((q, r) => {
     if (q.url === '/robots.txt') return r.end('User-agent: OAI-SearchBot\nDisallow: /\n\nUser-agent: GPTBot\nDisallow: /');
-    if (q.url === '/rival') { r.setHeader('content-type', 'text/html'); return r.end('<!doctype html><title>Rival</title><main><h1>Rival</h1><h2>Precios 2026</h2><p>Texto de la competencia con varias palabras.</p></main>'); }
+    if (q.url === '/sitemap.xml') { r.setHeader('content-type', 'application/xml'); return r.end(`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${['/guia', '/rival', '/copia', '/rota'].map((u) => `<url><loc>http://${q.headers.host}${u}</loc></url>`).join('')}</urlset>`); }
+    if (q.url === '/rival' || q.url === '/copia') { r.setHeader('content-type', 'text/html'); return r.end('<!doctype html><title>Rival</title><main><h1>Rival</h1><h2>Precios 2026</h2><p>Texto de la competencia con varias palabras.</p></main>'); }
     if (q.url !== '/guia') { r.statusCode = 404; return r.end('no'); }
     r.setHeader('content-type', 'text/html; charset=utf-8');
     // Una CSP estricta no debe impedir el análisis.
@@ -29,7 +30,7 @@ const html = `<!doctype html><html lang="es"><head><title>Guía de rehabilitaci�
 
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'radiografia-'));
   const ext = path.join(tmp, 'ext');
-  for (const f of ['manifest.json', 'popup.html', 'popup.css', 'popup.js', 'src', 'icons', 'fonts']) fs.cpSync(path.join(root, f), path.join(ext, f), { recursive: true });
+  for (const f of ['manifest.json', 'popup.html', 'popup.css', 'popup.js', 'report.html', 'report.css', 'report.js', 'src', 'icons', 'fonts']) fs.cpSync(path.join(root, f), path.join(ext, f), { recursive: true });
   const m = JSON.parse(fs.readFileSync(path.join(ext, 'manifest.json')));
   m.host_permissions = ['http://127.0.0.1/*'];
   fs.writeFileSync(path.join(ext, 'manifest.json'), JSON.stringify(m));
@@ -81,13 +82,25 @@ const html = `<!doctype html><html lang="es"><head><title>Guía de rehabilitaci�
     assert.match(geo, /datos estructurados con errores/);
     assert.match(geo, /GPTBot.*Bloqueado/s);
     await p.click('text=Ver quién puede entrar'); await p.locator('.bots').scrollIntoViewIfNeeded(); await shot('bots');
-    await p.click('#t-tree'); await shot('estructura');
-    assert.match(await p.innerText('#p-tree'), /Fachada \(salta un nivel\)[\s\S]*<b>Ayudas<\/b>/);
+    await p.click('#t-view');
+    assert.match(await p.innerText('#p-view'), /Fachada \(salta un nivel\)[\s\S]*<b>Ayudas<\/b>/);
     await p.click('#t-view'); await shot('vista');
     assert.equal(await p.evaluate(() => window.pwned), undefined);
     await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
-    await p.click('#copy');
-    await p.waitForFunction(() => document.getElementById('copy').textContent === 'Informe copiado');
+    await p.click('#t-all');
+    await p.click('#p-all summary:has-text("Falta la descripción")');
+    await p.click('#p-all details[open] >> text=Copiar código');
+    await p.waitForSelector('text="Copiado"');
+    await p.locator('#p-all .check:has-text("Falta la descripción")').scrollIntoViewIfNeeded(); await shot('codigo');
+    assert.match(await p.evaluate(() => navigator.clipboard.readText()), /^<meta name="description" content="El aislamiento/);
+
+    await p.click('#t-site');
+    await p.click('text=Revisar el sitio');
+    await p.waitForSelector('text=Lo que se repite en el sitio');
+    const siteText = await p.textContent('#p-site');
+    assert.match(siteText, /con error: 2/); // la portada y /rota
+    assert.match(siteText, /título repetido: 2/);
+    await shot('sitio');
 
     const rivalUrl = site.replace('/guia', '/rival');
     await (await ctx.newPage()).goto(rivalUrl);
@@ -99,6 +112,24 @@ const html = `<!doctype html><html lang="es"><head><title>Guía de rehabilitaci�
     await again.click('#t-vs');
     assert.match(await again.innerText('#p-vs'), /\/rival[\s\S]*Texto sin JavaScript\s+\d+ %\s+100 %[\s\S]*Precios 2026/);
     if (shots) await again.screenshot({ path: path.join(shots, 'comparar.png') });
+    const [report] = await Promise.all([ctx.waitForEvent('page'), again.click('#report')]);
+    await report.setViewportSize({ width: 900, height: 1200 });
+    await report.fill('#brand', 'Estudio <Demo>');
+    await report.fill('#client', 'Cliente de prueba');
+    await report.fill('#note', 'Primera revisión. Empezaría por las dos primeras mejoras.');
+    await report.setInputFiles('#logo', path.join(root, 'icons/128.png'));
+    await report.waitForSelector('.who img');
+    const text = await report.innerText('#report');
+    for (const re of [/Para Cliente de prueba/, /Qué mejorar/, /El resto del sitio/, /Frente a otra página/, /Lo que ya está bien/]) assert.match(text, re);
+    await report.click('#copy');
+    await report.waitForSelector('text=Informe copiado');
+    assert.match(await report.evaluate(() => navigator.clipboard.readText()), /## El resto del sitio[\s\S]*## Comparación/);
+    if (shots) {
+      await report.screenshot({ path: path.join(shots, 'informe.png'), fullPage: true });
+      await report.pdf({ path: path.join(shots, 'informe.pdf'), preferCSSPageSize: true, format: 'A4' });
+    }
+    await report.reload();
+    assert.equal(await report.inputValue('#brand'), 'Estudio <Demo>');
     await again.click('text=Borrar');
     await again.waitForSelector('text=Guardar esta página');
 

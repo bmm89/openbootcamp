@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Informe SEO + GEO</title>
+  <link rel="stylesheet" href="report.css">
+</head>
+<body>
+  <form id="tools" aria-label="Personalizar el informe">
+    <label>Tu nombre o empresa <input id="brand" maxlength="80" autocomplete="organization"></label>
+    <label>Cliente <input id="client" maxlength="80" autocomplete="off"></label>
+    <label>Logo <input id="logo" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"></label>
+    <label>Color <input id="color" type="color" value="#ffd64f"></label>
+    <label class="wide">Comentario para el cliente <textarea id="note" rows="2" maxlength="1500"></textarea></label>
+    <div class="wide actions">
+      <button type="submit">Guardar como PDF</button>
+      <button type="button" id="copy" class="plain">Copiar como texto</button>
+      <button type="button" id="nologo" class="plain" hidden>Quitar logo</button>
+      <span id="msg" role="status"></span>
+    </div>
+  </form>
+  <article id="report"></article>
+  <script type="module" src="report.js"></script>
+</body>
+</html>

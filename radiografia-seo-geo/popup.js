@@ -1,14 +1,8 @@
-import { analyze, compare, toMarkdown, LEVELS, BASES } from './src/analyze.js';
+import { analyze, compare, verdict, LEVELS, BASES } from './src/analyze.js';
+import { discoverInPage, inspectInPage, pickPages, analyzeSite, MAX_PAGES } from './src/site.js';
+import { el, link, shortUrl } from './src/dom.js';
 
 const $ = (id) => document.getElementById(id);
-// Todo el texto de la web analizada entra con textContent, nunca como HTML.
-function el(tag, cls, ...children) {
-  const n = document.createElement(tag);
-  if (cls) n.className = cls;
-  n.append(...children);
-  return n;
-}
-
 function button(label, onclick) {
   const b = el('button', 'btn', label);
   b.type = 'button';
@@ -35,10 +29,21 @@ function markButton(tabId) {
   return b;
 }
 
+function codeBox(fix) {
+  const copy = button('Copiar código', async () => {
+    try { await navigator.clipboard.writeText(fix.code); copy.textContent = 'Copiado'; } catch { copy.textContent = 'No se pudo copiar'; }
+    setTimeout(() => { copy.textContent = 'Copiar código'; }, 2000);
+  });
+  const pre = el('pre', '', fix.code);
+  pre.tabIndex = 0;
+  return el('div', 'fix', el('p', 'note', fix.note), pre, copy);
+}
+
 function check(c, tabId) {
   return el('details', 'check',
     el('summary', '', el('strong', '', c.title), el('span', `level ${c.level}`, LEVELS[c.level])),
     el('div', 'body', el('p', '', c.detail), el('small', '', `En qué se basa: ${BASES[c.basis].toLowerCase()}`),
+      ...(c.fix ? [codeBox(c.fix)] : []),
       ...(c.action === 'mark-alt' ? [markButton(tabId)] : [])));
 }
 
@@ -63,16 +68,6 @@ function home(r, tabId) {
     ...(first.length ? [el('h2', '', 'Empieza por aquí'), ...first.map((c) => check(c, tabId))] : []),
     ...(r.todo.length > first.length ? [all] : []),
   ];
-}
-
-function verdict(r) {
-  const n = (l) => r.todo.filter((c) => c.level === l).length;
-  const fail = n('fail'), warn = n('warn');
-  const details = warn === 1 ? 'un detalle' : `${warn} detalles`;
-  if (fail) return [fail === 1 ? 'Hay una cosa que arreglar' : `Hay ${fail} cosas que arreglar`, warn ? `Y ${details} por revisar cuando puedas.` : 'Lo demás está en orden.'];
-  if (warn) return ['Va bien', `Solo queda${warn === 1 ? '' : 'n'} ${details} por revisar.`];
-  if ([...r.seo, ...r.geo].some((c) => c.level === 'unknown')) return ['Sin problemas a la vista', 'Aunque hay cosas que no se pudieron comprobar.'];
-  return ['Todo en orden', 'No hemos encontrado nada que arreglar.'];
 }
 
 function botTable(bots) {
@@ -124,6 +119,52 @@ const store = {
   set: (saved) => chrome.storage.session.set({ saved }),
   clear: () => chrome.storage.session.remove('saved'),
 };
+
+const siteStore = {
+  key: (url) => `site-${new URL(url).origin}`,
+  get: async (url) => (await chrome.storage.session.get(siteStore.key(url)))[siteStore.key(url)],
+  set: (url, site) => chrome.storage.session.set({ [siteStore.key(url)]: site }),
+};
+
+function sitePanel(r, tabId, site) {
+  const box = $('p-site');
+  const start = button(site ? 'Repetir la revisión' : 'Revisar el sitio', async () => {
+    const bar = el('progress');
+    const label = el('p', 'note', 'Buscando las páginas del sitio…');
+    label.setAttribute('role', 'status');
+    box.replaceChildren(el('h2', '', 'Revisando el sitio'), label, bar, el('p', 'note', 'Deja esta ventana abierta hasta que termine.'));
+    const inPage = async (func, ...args) => (await chrome.scripting.executeScript({ target: { tabId }, func, args }))[0].result;
+    try {
+      const found = await inPage(discoverInPage);
+      const { pages } = pickPages(found);
+      const seen = [];
+      bar.max = pages.length;
+      // De cuatro en cuatro para no cargar el servidor.
+      for (let i = 0; i < pages.length; i += 4) {
+        bar.value = i;
+        label.textContent = `${i} de ${pages.length} páginas`;
+        seen.push(...await inPage(inspectInPage, pages.slice(i, i + 4)));
+      }
+      const result = analyzeSite(seen, found.source);
+      await siteStore.set(r.url, result);
+      sitePanel(r, tabId, result);
+    } catch (e) {
+      console.error(e);
+      box.replaceChildren(el('h2', '', 'La revisión se ha cortado'), el('p', '', 'Puede que hayas cambiado de página. Cierra esta ventana, pulsa otra vez el icono y repítela.'));
+    }
+  });
+  if (!site) return box.replaceChildren(el('h2', '', 'Revisa más páginas de una vez'),
+    el('p', '', `Mira hasta ${MAX_PAGES} páginas de esta web y busca errores, títulos repetidos, descripciones que faltan y páginas ocultas a los buscadores.`), start);
+  start.classList.add('plain');
+  box.replaceChildren(
+    el('h2', '', site.issues.length ? 'Lo que se repite en el sitio' : 'El sitio está en orden'),
+    el('p', 'note', `${site.checked} páginas revisadas${site.source === 'sitemap' ? ', elegidas de su sitemap' : ', a partir de los enlaces de esta página porque no hay un sitemap que se pueda leer'}. Se pudieron leer ${site.read}.`),
+    ...site.issues.map((c) => el('details', 'check',
+      el('summary', '', el('strong', '', c.title), el('span', `level ${c.level}`, LEVELS[c.level])),
+      el('div', 'body', el('p', '', c.detail), el('ul', 'topics', ...c.urls.map((u) => el('li', '', link(u)))),
+        el('small', '', `En qué se basa: ${BASES[c.basis].toLowerCase()}`)))),
+    start);
+}
 
 function versus(r, saved, refresh) {
   const save = (label) => button(label, async () => {
@@ -197,7 +238,7 @@ async function run() {
     return;
   }
   const r = analyze(data);
-  $('url').textContent = r.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+  $('url').textContent = shortUrl(r.url);
   $('url').title = r.url;
   [$('verdict').textContent, $('lead').textContent] = verdict(r);
   $('p-home').append(...home(r, tabId));
@@ -205,8 +246,8 @@ async function run() {
     el('h2', '', 'Para Google y otros buscadores (SEO)'), ...checks(r.seo, tabId),
     el('h2', '', 'Para las respuestas con IA (GEO)'), ...checks(r.geo, tabId),
     fold('Ver quién puede entrar', botTable(r.bots), el('p', 'note', 'Según robots.txt. Los que entran a petición de un usuario pueden no seguirlo.')));
-  $('p-tree').append(spine(r.headings));
-  $('p-view').append(...preview(r.preview));
+  $('p-view').append(...preview(r.preview), el('h2', '', 'El esqueleto de la página'), spine(r.headings));
+  sitePanel(r, tabId, await siteStore.get(r.url));
   let saved;
   const refresh = async () => {
     saved = await store.get();
@@ -218,13 +259,12 @@ async function run() {
   document.body.classList.add('ready');
   select(tabs[0]);
 
-  $('copy').hidden = false;
-  $('copy').onclick = async () => {
-    try {
-      await navigator.clipboard.writeText(toMarkdown(r, saved));
-      $('copy').textContent = 'Informe copiado';
-    } catch { $('copy').textContent = 'No se pudo copiar'; }
-    setTimeout(() => { $('copy').textContent = 'Copiar informe'; }, 2000);
+  $('report').hidden = false;
+  $('report').onclick = async () => {
+    // Cada informe lleva su clave: así se pueden tener varios abiertos.
+    const id = Date.now();
+    await chrome.storage.session.set({ [`report-${id}`]: { r, saved, site: await siteStore.get(r.url), date: id } });
+    await chrome.tabs.create({ url: `report.html?id=${id}` });
   };
 }
 run();

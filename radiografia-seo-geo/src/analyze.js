@@ -60,28 +60,42 @@ export function countFigures(text) {
 }
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-const sameUrl = (a, b) => {
+export const sameUrl = (a, b) => {
   try {
     const n = (u) => { const x = new URL(u); return x.origin + x.pathname.replace(/\/$/, '') + x.search; };
     return n(a) === n(b);
   } catch { return a === b; }
 };
 
-export function analyze(d) {
-  const seo = [], geo = [];
-  const add = (list, level, basis, title, detail) => list.push({ level, basis, title, detail });
-  const url = new URL(d.url);
-  const xRobots = d.page?.xRobots.toLowerCase() || '';
-  // Una cabecera «otrobot: noindex» solo afecta a ese robot. Los valores
-  // sueltos que le siguen pueden heredar su destinatario; se tratan como tales.
+// Órdenes de indexación que afectan a Google, del HTML y de la cabecera.
+export function robotsDirectives(meta, header) {
+  // Una cabecera «otrobot: noindex» solo afecta a ese robot, y los valores
+  // sueltos que le siguen pueden heredar su destinatario.
   let forUs = true;
-  const headerDirectives = xRobots.split(',').map((p) => p.trim()).filter((p) => {
+  const fromHeader = (header || '').toLowerCase().split(',').map((p) => p.trim()).filter((p) => {
     const m = p.match(/^([\w-]+)\s*:\s*(.+)$/);
     if (m && !/^(max-|unavailable_after)/.test(m[1])) forUs = m[1] === 'googlebot';
     return forUs;
   }).map((p) => p.replace(/^googlebot\s*:\s*/, ''));
-  const directives = [...d.robotsMeta.split(',').map((p) => p.trim()), ...headerDirectives];
-  const has = (...names) => directives.some((x) => names.includes(x.replace(/\s/g, '')));
+  return [...(meta || '').toLowerCase().split(','), ...fromHeader].map((x) => x.replace(/\s/g, '')).filter(Boolean);
+}
+
+// --- Código listo para pegar ---
+const attr = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+export function shorten(text, max = 155) {
+  if (text.length <= max) return text;
+  const cutAt = text.slice(0, max).lastIndexOf(' ');
+  return `${text.slice(0, cutAt > 0 ? cutAt : max).replace(/[\s,;:.]+$/, '')}…`;
+}
+
+export function analyze(d) {
+  const seo = [], geo = [];
+  const add = (list, level, basis, title, detail, fix) => list.push({ level, basis, title, detail, ...(fix && { fix }) });
+  const draftTitle = d.titles[0] || d.headings.find((h) => h.level === 1)?.text || 'ESCRIBE AQUÍ EL TÍTULO';
+  const draftDesc = d.description || shorten(d.firstParagraph || '') || 'ESCRIBE AQUÍ LA DESCRIPCIÓN';
+  const url = new URL(d.url);
+  const directives = robotsDirectives(d.robotsMeta, d.page?.xRobots);
+  const has = (...names) => directives.some((x) => names.includes(x));
 
   // --- Acceso ---
   const robotsKnown = d.robots && d.robots.status < 500;
@@ -107,7 +121,8 @@ export function analyze(d) {
 
   // --- SEO ---
   const title = d.titles[0] || '';
-  if (!title) add(seo, 'fail', 'oficial', 'Falta el título', 'Añade un <title> único que describa la página.');
+  if (!title) add(seo, 'fail', 'oficial', 'Falta el título', 'Añade un <title> único que describa la página.',
+    { note: 'Va dentro de <head>. Es un borrador: revísalo.', code: `<title>${attr(draftTitle)}</title>` });
   else if (title.length > 60) add(seo, 'warn', 'practica', `Título largo: ${title.length} caracteres`,
     'Google no fija un máximo, pero lo recorta según el ancho de pantalla. Pon lo importante al principio.');
   else add(seo, 'ok', 'oficial', `Título de ${title.length} caracteres`, title);
@@ -115,7 +130,9 @@ export function analyze(d) {
 
   const desc = d.description;
   if (!desc) add(seo, 'warn', 'oficial', 'Falta la descripción para Google',
-    'Se llama metadescripción. Sin ella, Google monta el resumen con texto de la página; si la escribes, tienes más opciones de controlar el mensaje.');
+    'Se llama metadescripción. Sin ella, Google monta el resumen con texto de la página; si la escribes, tienes más opciones de controlar el mensaje.',
+    { note: d.firstParagraph ? 'Va dentro de <head>. El borrador sale del primer párrafo: hazlo tuyo.' : 'Va dentro de <head>.',
+      code: `<meta name="description" content="${attr(draftDesc)}">` });
   else if (desc.length > 160) add(seo, 'warn', 'practica', `Descripción larga: ${desc.length} caracteres`,
     'No hay límite oficial, pero suele recortarse. Abre con lo esencial.');
   else add(seo, 'ok', 'oficial', `Descripción de ${desc.length} caracteres`, desc);
@@ -123,7 +140,8 @@ export function analyze(d) {
   const canon = [...new Set(d.canonicals)];
   if (canon.length > 1) add(seo, 'fail', 'oficial', 'Varias URL canónicas distintas', canon.join(' · '));
   else if (!canon.length) add(seo, 'info', 'oficial', 'Sin URL canónica',
-    'No es obligatoria. Ayuda cuando la misma página existe en varias direcciones, por ejemplo con parámetros UTM.');
+    'No es obligatoria. Ayuda cuando la misma página existe en varias direcciones, por ejemplo con parámetros UTM.',
+    { note: 'Va dentro de <head>. Comprueba que sea la dirección principal.', code: `<link rel="canonical" href="${attr(url.origin + url.pathname)}">` });
   else if (!sameUrl(canon[0], d.url)) add(seo, 'warn', 'oficial', 'Le dice a Google que la página principal es otra',
     `La URL canónica es ${canon[0]}. Es correcto si esta página es una variante; si no, revísalo.`);
   else add(seo, 'ok', 'oficial', 'Canónica correcta', canon[0]);
@@ -144,11 +162,15 @@ export function analyze(d) {
   if (noAlt.length) seo.at(-1).action = 'mark-alt';
 
   if (url.protocol !== 'https:') add(seo, 'fail', 'oficial', 'La página no usa HTTPS', 'Instala un certificado y redirige desde HTTP.');
-  if (!d.viewport) add(seo, 'warn', 'oficial', 'Sin configuración para móvil', 'Falta la etiqueta meta viewport.');
+  if (!d.viewport) add(seo, 'warn', 'oficial', 'Sin configuración para móvil', 'Falta la etiqueta meta viewport.',
+    { note: 'Va dentro de <head>.', code: '<meta name="viewport" content="width=device-width, initial-scale=1">' });
   if (!d.lang) add(seo, 'warn', 'oficial', 'Idioma sin declarar',
-    'Añade lang="es" en <html>. Lo necesitan lectores de pantalla y traductores; Google detecta el idioma por el texto.');
+    'Añade lang="es" en <html>. Lo necesitan lectores de pantalla y traductores; Google detecta el idioma por el texto.',
+    { note: 'Sustituye la etiqueta <html>. Cambia «es» si la página está en otro idioma.', code: '<html lang="es">' });
   const ogMissing = ['title', 'description', 'image'].filter((k) => !d.og[k]);
-  if (ogMissing.length) add(seo, 'warn', 'practica', 'Al compartirla no se verá completa', `Falta ${ogMissing.map((k) => `og:${k}`).join(', ')}. Las redes improvisarán lo que falte.`);
+  if (ogMissing.length) add(seo, 'warn', 'practica', 'Al compartirla no se verá completa', `Falta ${ogMissing.map((k) => `og:${k}`).join(', ')}. Las redes improvisarán lo que falte.`,
+    { note: 'Va dentro de <head>. Para la imagen se suele usar 1200 × 630 píxeles.',
+      code: ogMissing.map((k) => `<meta property="og:${k}" content="${attr({ title: draftTitle, description: draftDesc, image: `${url.origin}/PON-AQUI-TU-IMAGEN.jpg` }[k])}">`).join('\n') });
   else add(seo, 'ok', 'practica', 'Lista para compartir en redes', 'Tiene título, descripción e imagen Open Graph.');
 
   // --- GEO: ¿pueden leerla? ---
@@ -157,7 +179,9 @@ export function analyze(d) {
   } else {
     const blocked = bots.filter((b) => b.use !== 'entrenamiento' && !b.allowed);
     if (blocked.length) add(geo, 'fail', 'oficial', `No deja entrar a ${plural(blocked.length, 'buscador o asistente', 'buscadores o asistentes')}`,
-      `Tu robots.txt bloquea ${blocked.map((b) => `${b.name} (${b.owner})`).join(', ')}. Puede dejarte fuera de sus respuestas.`);
+      `Tu robots.txt bloquea ${blocked.map((b) => `${b.name} (${b.owner})`).join(', ')}. Puede dejarte fuera de sus respuestas.`,
+      { note: 'Va en robots.txt, en lugar de las reglas que hoy bloquean a estos robots. Ojo: con grupo propio dejan de seguir las reglas generales, así que añade aquí también las rutas privadas.',
+        code: `${blocked.map((b) => `User-agent: ${b.name}`).join('\n')}\nAllow: /` });
     else add(geo, 'ok', 'oficial', 'Deja entrar a los buscadores con IA',
       'Lo dice robots.txt. Un cortafuegos o CDN podría bloquearlos igualmente; eso no se ve desde el navegador.');
     const training = bots.filter((b) => b.use === 'entrenamiento' && !b.allowed);
@@ -203,7 +227,10 @@ export function analyze(d) {
 
   if (isArticle) {
     const missing = [!(ld.author || d.authorMark) && 'autoría', !(ld.date || d.dateMark) && 'fecha'].filter(Boolean);
-    if (missing.length) add(geo, 'warn', 'practica', `Falta ${missing.join(' y ')} en el artículo`, 'Permite saber quién lo firma y si está al día.');
+    if (missing.length) add(geo, 'warn', 'practica', `Falta ${missing.join(' y ')} en el artículo`, 'Permite saber quién lo firma y si está al día.',
+      { note: 'Va en el HTML. Cambia lo que está en mayúsculas y muestra también esos datos a la vista del lector.',
+        code: `<script type="application/ld+json">\n${JSON.stringify({ '@context': 'https://schema.org', '@type': 'Article', headline: draftTitle,
+          author: { '@type': 'Person', name: 'NOMBRE Y APELLIDOS' }, datePublished: 'AAAA-MM-DD', dateModified: 'AAAA-MM-DD' }, null, 2).replace(/</g, '\\u003c')}\n</script>` });
     else add(geo, 'ok', 'practica', 'Artículo con autoría y fecha', 'Se sabe quién lo firma y de cuándo es.');
   }
   if (ld.errors) add(geo, 'fail', 'oficial', `${plural(ld.errors, 'bloque', 'bloques')} de datos estructurados con errores`, 'El JSON-LD no se puede leer: revisa comas y comillas.');
@@ -275,10 +302,21 @@ export function compare(mine, other) {
   });
 }
 
-export function toMarkdown(r, saved) {
+export function verdict(r) {
+  const n = (l) => r.todo.filter((c) => c.level === l).length;
+  const fail = n('fail'), warn = n('warn');
+  const details = warn === 1 ? 'un detalle' : `${warn} detalles`;
+  if (fail) return [fail === 1 ? 'Hay una cosa que arreglar' : `Hay ${fail} cosas que arreglar`, warn ? `Y ${details} por revisar cuando puedas.` : 'Lo demás está en orden.'];
+  if (warn) return ['Va bien', `Solo queda${warn === 1 ? '' : 'n'} ${details} por revisar.`];
+  if ([...r.seo, ...r.geo].some((c) => c.level === 'unknown')) return ['Sin problemas a la vista', 'Aunque hay cosas que no se pudieron comprobar.'];
+  return ['Todo en orden', 'No hemos encontrado nada que arreglar.'];
+}
+
+export function toMarkdown(r, saved, site) {
   const section = (name, list) => `## ${name}\n\n${list.map((c) => `- **${LEVELS[c.level]}: ${c.title}.** ${c.detail} _(${BASES[c.basis]})_`).join('\n')}`;
   const bots = r.bots.map((b) => `- ${b.name} (${b.owner}): ${b.allowed === null ? 'sin comprobar' : b.allowed ? 'permitido' : 'bloqueado'}`).join('\n');
+  const whole = site ? `\n## El resto del sitio (${site.checked} páginas revisadas)\n\n${site.issues.map((c) => `- **${LEVELS[c.level]}: ${c.title}.** ${c.detail}\n${c.urls.map((u) => `  - ${u}`).join('\n')}`).join('\n') || 'Sin problemas.'}\n` : '';
   const versus = saved && saved.url !== r.url
     ? `\n## Comparación\n\nGuardada: ${saved.url}\n\n| | Esta página | Guardada |\n|---|---|---|\n${compare(r.metrics, saved.metrics).map((x) => `| ${x.label} | ${x.a} | ${x.b} |`).join('\n')}\n` : '';
-  return `# Radiografía SEO + GEO\n\n${r.url}\n\n${section('SEO', r.seo)}\n\n${section('GEO', r.geo)}\n\n## Robots según robots.txt\n\n${bots}\n${versus}`;
+  return `# Radiografía SEO + GEO\n\n${r.url}\n\n${section('SEO', r.seo)}\n\n${section('GEO', r.geo)}\n\n## Robots según robots.txt\n\n${bots}\n${whole}${versus}`;
 }

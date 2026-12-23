@@ -9,13 +9,19 @@ Extensión de Chrome que revisa el SEO de la página abierta y si los buscadores
 3. Pulsa **Cargar descomprimida** (o **Cargar extensión sin empaquetar**) y elige la carpeta `radiografia-seo-geo`.
 4. Abre una web y pulsa el icono de la extensión.
 
+## Qué más hace
+
+- **Código para arreglarlo:** muchos avisos incluyen un borrador para copiar, hecho con los datos de la página. Revísalo antes de publicarlo.
+- **Sitio:** revisa hasta 25 páginas de la misma web, elegidas del sitemap o de los enlaces, de cuatro en cuatro y respetando `robots.txt`.
+- **Crear informe:** abre un informe con tu logo, color y comentario para guardarlo como PDF.
+
 ## Comparar dos páginas
 
-En la pestaña **Comparar**, guarda una página, abre la otra y vuelve a pulsar el icono. **Copiar informe** incluye la comparación.
+En la pestaña **Comparar**, guarda una página, abre la otra y vuelve a pulsar el icono. **Crear informe** incluye la comparación.
 
 ## Privacidad
 
-Solo actúa al pulsar el icono. Vuelve a pedir la página sin cookies y lee `robots.txt` y `llms.txt` de esa misma web; la vista previa carga su imagen para redes. No envía datos a terceros. Si guardas una página para compararla, se queda en la memoria de Chrome y se borra al cerrarlo.
+Solo actúa al pulsar el icono. Vuelve a pedir la página sin cookies y lee `robots.txt` y `llms.txt` de esa misma web; la vista previa carga su imagen para redes. No envía datos a terceros. Si guardas una página para compararla, se queda en la memoria de Chrome y se borra al cerrarlo, igual que los informes. Tu nombre, logo y color sí se conservan en tu navegador. Al revisar el sitio se piden más páginas de esa misma web.
 
 ## Qué no puede saber
 
