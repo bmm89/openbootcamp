@@ -1,0 +1,15 @@
+RADIOGRAFÍA RÁPIDA SEO + GEO
+Creada por Berta Mallenco. Versión de prueba.
+
+INSTALARLA (en un ordenador, con Chrome)
+1. Descomprime este archivo ZIP en una carpeta que no vayas a borrar.
+2. Escribe chrome://extensions en la barra de direcciones y pulsa Intro.
+3. Activa el "Modo de desarrollador", arriba a la derecha.
+4. Pulsa "Cargar descomprimida" y elige la carpeta radiografia-rapida.
+5. Pulsa la pieza de puzle, junto a la barra de direcciones, y fija el icono.
+
+USARLA
+Abre una web y pulsa el icono. Para mirar otra, vuelve a pulsarlo en ella.
+
+PRIVACIDAD
+Solo mira la página cuando pulsas el icono. No guarda nada ni envía datos a su autora.
