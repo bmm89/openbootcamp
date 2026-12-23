@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Radiografía SEO + GEO",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Revisa el SEO de una página, si las IA pueden leerla y si la citan en sus respuestas. Cada consejo dice en qué se basa.",
   "minimum_chrome_version": "117",
   "permissions": ["activeTab", "scripting", "storage"],

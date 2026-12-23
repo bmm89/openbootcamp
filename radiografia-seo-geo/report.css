@@ -25,6 +25,7 @@ button.plain:hover { background: #fff; }
 .who img { max-height: 52px; max-width: 200px; display: block; }
 h1 { font-size: 34px; line-height: 1.12; font-weight: 800; letter-spacing: -.015em; margin-top: 26px; text-wrap: balance; }
 .page { margin-top: 8px; color: var(--soft); overflow-wrap: anywhere; }
+.alert { margin-top: 10px; font-weight: 650; }
 .comment { margin-top: 18px; white-space: pre-wrap; max-width: 65ch; }
 h2 { font-size: 21px; font-weight: 750; margin: 34px 0 10px; break-after: avoid; }
 .answers { margin-top: 26px; display: grid; grid-template-columns: repeat(3, 1fr); border-block: 1px solid var(--line); }

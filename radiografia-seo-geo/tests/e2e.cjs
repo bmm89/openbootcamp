@@ -159,7 +159,7 @@ let fixedPage = false;
     await report.setInputFiles('#logo', path.join(root, 'icons/128.png'));
     await report.waitForSelector('.who img');
     const text = await report.innerText('#report');
-    for (const re of [/Para Cliente de prueba/, /Qué mejorar/, /Qué ha cambiado/, /Citada en 0 de 1 comprobación/, /El resto del sitio/, /Frente a otra página/, /Lo que ya está bien/]) assert.match(text, re);
+    for (const re of [/Para Cliente de prueba/, /Qué mejorar/, /hay 2 páginas que no cargan/, /Qué ha cambiado/, /Citada en 0 de 1 comprobación/, /El resto del sitio/, /Frente a otra página/, /Lo que ya está bien/]) assert.match(text, re);
     await report.click('#copy');
     await report.waitForSelector('text=Informe copiado');
     assert.match(await report.evaluate(() => navigator.clipboard.readText()), /## El resto del sitio[\s\S]*## Comparación/);

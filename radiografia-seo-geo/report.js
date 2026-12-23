@@ -61,6 +61,7 @@ function render() {
     el('div', 'who', el('div', 'mine', ...(settings.logo ? [logo] : []), el('span', '', settings.name || '')),
       el('span', '', [$('client').value.trim() && `Para ${$('client').value.trim()}`, day].filter(Boolean).join(' · '))),
     el('h1', '', head), el('p', 'page', link(r.url)),
+    ...(site?.broken ? [el('p', 'alert fail', site.broken === 1 ? 'En el resto del sitio hay una página que no carga.' : `En el resto del sitio hay ${site.broken} páginas que no cargan.`)] : []),
     ...($('note').value.trim() ? [el('p', 'comment', $('note').value.trim())] : []),
     el('ul', 'answers', ...r.answers.map((a) => el('li', '', el('h3', '', a.q), el('strong', a.level, a.chip), el('p', '', a.text)))),
     ...(change ? [

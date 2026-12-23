@@ -143,7 +143,7 @@ test('sitio: elige una muestra repartida y respeta robots.txt', () => {
 test('sitio: agrupa problemas y no confunde un bloqueo con una página rota', () => {
   const ok = { status: 200, html: true, redirected: false, title: 'T', description: 'D', h1: 1, words: 200, robotsMeta: '', xRobots: '' };
   const s = analyzeSite([
-    { ...ok, url: 'a' }, { ...ok, url: 'b', description: 'E' }, { ...ok, url: 'c', redirected: true }, { ...ok, url: 'https://a.es/v', canonical: 'https://a.es/w' },
+    { ...ok, url: 'a' }, { ...ok, url: 'b', description: 'E' }, { ...ok, url: 'c', redirected: true }, { ...ok, url: 'https://a.es/blog/page/2' }, { ...ok, url: 'https://a.es/blog?page=3' }, { ...ok, url: 'https://a.es/v', canonical: 'https://a.es/w' },
     { url: 'd', status: 404, html: true }, { url: 'e', status: 403, html: true }, { url: 'f', status: 0 },
     { ...ok, url: 'g', title: 'G', description: '', words: 3, robotsMeta: 'NOINDEX, follow' },
   ], 'sitemap');

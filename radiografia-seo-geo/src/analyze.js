@@ -307,9 +307,9 @@ export function verdict(r) {
   const fail = n('fail'), warn = n('warn');
   const details = warn === 1 ? 'un detalle' : `${warn} detalles`;
   if (fail) return [fail === 1 ? 'Hay una cosa que arreglar' : `Hay ${fail} cosas que arreglar`, warn ? `Y ${details} por revisar cuando puedas.` : 'Lo demás está en orden.'];
-  if (warn) return ['Va bien', `Solo queda${warn === 1 ? '' : 'n'} ${details} por revisar.`];
+  if (warn) return ['Esta página va bien', `Solo queda${warn === 1 ? '' : 'n'} ${details} por revisar.`];
   if ([...r.seo, ...r.geo].some((c) => c.level === 'unknown')) return ['Sin problemas a la vista', 'Aunque hay cosas que no se pudieron comprobar.'];
-  return ['Todo en orden', 'No hemos encontrado nada que arreglar.'];
+  return ['Esta página está en orden', 'No hemos encontrado nada que arreglar en ella.'];
 }
 
 export function toMarkdown(r, saved, site) {

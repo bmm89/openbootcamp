@@ -148,7 +148,13 @@ function sitePanel(r, tabId, site) {
       for (let i = 0; i < pages.length; i += 4) {
         bar.value = i;
         label.textContent = `${i} de ${pages.length} páginas`;
-        seen.push(...await inPage(inspectInPage, pages.slice(i, i + 4)));
+        seen.push(...await inPage(inspectInPage, pages.slice(i, i + 4), 8000));
+      }
+      // Segunda oportunidad, con más tiempo, para las que no contestaron.
+      const slow = seen.filter((p) => p.status === 0).map((p) => p.url).slice(0, 4);
+      if (slow.length) {
+        label.textContent = 'Repasando las páginas más lentas…';
+        for (const again of await inPage(inspectInPage, slow, 15000)) seen[seen.findIndex((p) => p.url === again.url)] = again;
       }
       const result = analyzeSite(seen, found.source);
       await siteStore.set(r.url, result);

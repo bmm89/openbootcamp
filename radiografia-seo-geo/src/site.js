@@ -33,11 +33,11 @@ export async function discoverInPage() {
   return { source, robots, urls: [...urls], current: location.href };
 }
 
-export async function inspectInPage(urls) {
+export async function inspectInPage(urls, timeout) {
   const clean = (s) => (s || '').replace(/\s+/g, ' ').trim();
   return Promise.all(urls.map(async (url) => {
     try {
-      const r = await fetch(url, { credentials: 'omit', headers: { accept: 'text/html,*/*;q=0.8' }, signal: AbortSignal.timeout(8000) });
+      const r = await fetch(url, { credentials: 'omit', headers: { accept: 'text/html,*/*;q=0.8' }, signal: AbortSignal.timeout(timeout) });
       const page = { url, status: r.status, redirected: r.redirected, html: /html/i.test(r.headers.get('content-type') || '') };
       if (!r.ok || !page.html) return page;
       const doc = new DOMParser().parseFromString((await r.text()).slice(0, 3_000_000), 'text/html');
@@ -52,6 +52,9 @@ export async function inspectInPage(urls) {
     } catch { return { url, status: 0 }; }
   }));
 }
+
+// Las páginas 2, 3, 4… de un listado comparten título y descripción a menudo.
+const isPagination = (u) => /\/(page|pagina|p)\/\d+\/?($|\?)|[?&](page|pagina|paged|p)=\d+/i.test(u);
 
 // Portada, página actual y una muestra repartida por todo el sitio.
 export function pickPages({ urls, robots, current }, max = MAX_PAGES) {
@@ -84,7 +87,7 @@ export function analyzeSite(pages, source) {
   const repeated = (key) => {
     const seen = new Map();
     // Las que redirigen o declaran otra página como principal no son duplicados.
-    for (const p of live) if (p[key] && !p.redirected && (!p.canonical || sameUrl(p.canonical, p.url))) seen.set(p[key], [...(seen.get(p[key]) || []), p]);
+    for (const p of live) if (p[key] && !p.redirected && !isPagination(p.url) && (!p.canonical || sameUrl(p.canonical, p.url))) seen.set(p[key], [...(seen.get(p[key]) || []), p]);
     return [...seen.values()].filter((l) => l.length > 1).flat();
   };
   const inMap = source === 'sitemap';
@@ -97,5 +100,5 @@ export function analyzeSite(pages, source) {
   add('warn', 'oficial', 'Páginas con la descripción repetida', 'Escribe una para cada página, al menos en las importantes.', repeated('description'));
   add('warn', 'practica', 'Páginas sin titular principal (H1)', 'Un H1 claro ayuda a entender de qué trata cada una.', live.filter((p) => !p.h1));
   add('unknown', 'oficial', 'Páginas que no se pudieron leer', 'La web rechazó la visita, tardó demasiado o redirige a otro dominio.', unread);
-  return { checked: pages.length, read: read.length, source, issues };
+  return { checked: pages.length, broken: broken.length, read: read.length, source, issues };
 }
