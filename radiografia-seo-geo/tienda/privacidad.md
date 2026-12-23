@@ -4,11 +4,11 @@ Fecha: 23 de diciembre de 2026. Responsable: Berta Mallenco. Contacto: **[PENDIE
 
 ## En resumen
 
-La extensión trabaja en tu navegador. No tiene servidor, no usa analítica y no envía tus datos a su autora ni a terceros.
+La extensión trabaja en tu navegador. No tiene servidor, no usa analítica y no envía tus datos a su autora. Solo si pulsas un botón de «Mejorar» o «Citas», escribe un texto en la IA que elijas.
 
 ## Qué lee
 
-Solo cuando pulsas su icono, lee la página abierta: dirección, textos, enlaces, imágenes y etiquetas. Con esos datos hace la revisión. Si la abres sobre una respuesta de ChatGPT, Perplexity, Claude, Gemini o Copilot, lee la pregunta, los enlaces y el texto de esa conversación para buscar tu web y tu marca. No guarda la conversación.
+Solo cuando pulsas su icono, lee la página abierta: dirección, textos, enlaces, imágenes y etiquetas. Con esos datos hace la revisión. Si se lo pides con el icono o con «Leer la respuesta» en una conversación de ChatGPT, Perplexity, Claude, Gemini o Copilot, lee la pregunta, los enlaces y el texto de esa conversación para buscar tu web y tu marca. No guarda la conversación.
 
 ## Qué peticiones hace
 
@@ -21,7 +21,9 @@ Vuelve a pedir la página sin cookies y lee `robots.txt` y `llms.txt` de esa mis
 
 ## Qué ocurre cuando usas tu IA
 
-Los botones de «Mejorar» y «Citas» copian un texto al portapapeles y abren la IA que elijas. La extensión no lo envía: si lo pegas, lo recibe ese servicio y se aplica su política de privacidad.
+Los botones que usan tu IA copian un texto al portapapeles, abren el servicio que elijas y lo escriben en su cuadro de mensaje. El texto puede incluir contenido de la página y el contexto que hayas escrito. La extensión no pulsa Enviar, pero el servicio puede guardar borradores o recibir el texto al escribirlo, y se aplica su política de privacidad.
+
+La primera vez, Chrome te pide permiso para cada IA. Es opcional: sin él, puedes pegar el texto a mano. Puedes retirarlo en `chrome://extensions`.
 
 ## Uso de los datos
 

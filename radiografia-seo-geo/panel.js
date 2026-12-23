@@ -2,7 +2,10 @@ import { analyze, compare, verdict, LEVELS, BASES } from './src/analyze.js';
 import { discoverInPage, inspectInPage, pickPages, analyzeSite, MAX_PAGES } from './src/site.js';
 import { el, link, shortUrl } from './src/dom.js';
 import { ENGINES, engineOf, collectInPage, citedSites, mentions, citationStats, hostOf, related } from './src/citas.js';
-import { TASKS } from './src/tareas.js';
+import { TASKS, polishEmail, askQuestions } from './src/tareas.js';
+import { sendTo } from './src/enviar.js';
+import { emailDraft } from './src/correo.js';
+import { FIRMA } from './src/firma.js';
 import { pageKey, snapshot, progress, progressText } from './src/progress.js';
 
 const $ = (id) => document.getElementById(id);
@@ -138,25 +141,39 @@ const siteStore = {
   set: (url, site) => chrome.storage.session.set({ [siteStore.key(url)]: site }),
 };
 
+// Una fila por página, con lo que le pasa o un «Bien».
+function pageRow(p) {
+  return el('li', '', el('div', '', p.title ? el('strong', '', p.title) : '', el('p', '', link(p.url)), p.notes?.length ? el('p', '', p.notes.join(', ')) : ''),
+    el('span', `level ${p.level}`, p.chip || LEVELS[p.level]));
+}
+
 function sitePanel(r, tabId, site) {
   const box = $('p-site');
   const start = button(site ? 'Repetir la revisión' : 'Revisar el sitio', async () => {
     const bar = el('progress');
     const label = el('p', 'note', 'Buscando las páginas del sitio…');
     label.setAttribute('role', 'status');
-    box.replaceChildren(el('h2', '', 'Revisando el sitio'), label, bar, el('p', 'note', 'Deja esta ventana abierta hasta que termine.'));
+    const list = el('ul', 'pages');
+    box.replaceChildren(el('h2', '', 'Revisando el sitio'), label, bar, list);
     const inPage = async (func, ...args) => (await chrome.scripting.executeScript({ target: { tabId }, func, args }))[0].result;
     try {
       const found = await inPage(discoverInPage);
       const { pages } = pickPages(found);
       const seen = [];
+      const draw = (from, to) => list.replaceChildren(...pages.map((url, i) => {
+        const p = seen[i];
+        if (!p) return pageRow({ url, level: 'info', chip: i >= from && i < to ? 'Mirando…' : 'En espera' });
+        return pageRow({ url, title: p.title, ...(p.status >= 200 && p.status < 400 ? { level: 'ok', chip: 'Leída' } : { level: 'warn', chip: p.status ? `Error ${p.status}` : 'Sin respuesta' }) });
+      }));
       bar.max = pages.length;
       // De cuatro en cuatro para no cargar el servidor.
       for (let i = 0; i < pages.length; i += 4) {
         bar.value = i;
         label.textContent = `${i} de ${pages.length} páginas`;
+        draw(i, i + 4);
         seen.push(...await inPage(inspectInPage, pages.slice(i, i + 4), 8000));
       }
+      draw(0, 0);
       // Segunda oportunidad, con más tiempo, para las que no contestaron.
       const slow = seen.filter((p) => p.status === 0).map((p) => p.url).slice(0, 4);
       if (slow.length) {
@@ -168,19 +185,25 @@ function sitePanel(r, tabId, site) {
       sitePanel(r, tabId, result);
     } catch (e) {
       console.error(e);
-      box.replaceChildren(el('h2', '', 'La revisión se ha cortado'), el('p', '', 'Puede que hayas cambiado de página. Cierra esta ventana, pulsa otra vez el icono y repítela.'));
+      box.replaceChildren(el('h2', '', 'La revisión se ha cortado'), el('p', '', 'Puede que hayas cerrado esa pestaña o cambiado de web en ella. Vuelve a la página y pulsa el icono de la extensión.'));
     }
   });
   if (!site) return box.replaceChildren(el('h2', '', 'Revisa más páginas de una vez'),
-    el('p', '', `Mira hasta ${MAX_PAGES} páginas de esta web y busca errores, títulos repetidos, descripciones que faltan y páginas ocultas a los buscadores.`), start);
+    el('p', '', `Mira hasta ${MAX_PAGES} páginas de esta web y te dice, una por una, cuáles están bien y cuáles no.`), start);
   start.classList.add('plain');
+  const good = site.pages.filter((p) => p.level === 'ok');
+  const bad = site.pages.filter((p) => p.level !== 'ok');
   box.replaceChildren(
-    el('h2', '', site.issues.length ? 'Lo que se repite en el sitio' : 'El sitio está en orden'),
-    el('p', 'note', `${site.checked} páginas revisadas${site.source === 'sitemap' ? ', elegidas de su sitemap' : ', a partir de los enlaces de esta página porque no hay un sitemap que se pueda leer'}. Se pudieron leer ${site.read}.`),
+    el('h2', '', `${good.length} de ${site.checked} páginas están bien`),
+    el('p', 'note', site.source === 'sitemap' ? 'Son una muestra de las páginas de su sitemap.' : 'Salen de los enlaces de esta página, porque no hay un sitemap que se pueda leer.'),
+    ...(site.issues.length ? [el('h2', '', 'Qué falla y en cuántas')] : []),
     ...site.issues.map((c) => el('details', 'check',
       el('summary', '', el('strong', '', c.title), el('span', `level ${c.level}`, LEVELS[c.level])),
       el('div', 'body', el('p', '', c.detail), el('ul', 'topics', ...c.urls.map((u) => el('li', '', link(u)))),
         el('small', '', `En qué se basa: ${BASES[c.basis].toLowerCase()}`)))),
+    ...(bad.length ? [el('h2', '', `Páginas con algo que mirar (${bad.length})`), el('ul', 'pages', ...bad.map(pageRow))] : []),
+    ...(good.length ? [el('h2', '', `Páginas que están bien (${good.length})`),
+      el('p', 'note', 'Cargan, se pueden encontrar y tienen título, descripción y H1 propios.'), el('ul', 'pages', ...good.map(pageRow))] : []),
     start);
 }
 
@@ -251,10 +274,41 @@ function field(label, tag, value) {
   return [el('label', 'field', label, input), input];
 }
 
-// Encargos para la IA de cada persona. No se envía nada: se copia y se pega.
+function status() {
+  const node = el('p', 'done');
+  node.setAttribute('role', 'status');
+  node.hidden = true;
+  return [node, (text, good = true) => { node.textContent = text; node.hidden = false; node.classList.toggle('no', !good); }];
+}
+const busy = (b, work) => async () => {
+  b.disabled = true;
+  try { await work(); } finally { b.disabled = false; }
+};
+function sender(label, work) {
+  const b = button(label);
+  b.onclick = busy(b, work);
+  return b;
+}
+
+// El correo sale redactado aquí mismo; la IA es opcional.
+async function mailBox(r, engine, context) {
+  const { brand } = await chrome.storage.local.get('brand');
+  const draft = emailDraft(r, await siteStore.get(r.url), { brand: brand?.name ?? FIRMA });
+  const [subjectLabel, subject] = field('Asunto', 'input', draft.subject);
+  const [bodyLabel, body] = field('Correo', 'textarea', draft.body);
+  const [node, say] = status();
+  const all = () => `Asunto: ${subject.value}\n\n${body.value}`;
+  const copy = button('Copiar correo', async () => {
+    try { await navigator.clipboard.writeText(body.value); say('Correo copiado. Pégalo en un mensaje nuevo.'); } catch { say('No se pudo copiar.', false); }
+  });
+  const polish = sender('Mejorarlo con mi IA', () => sendTo(engine(), polishEmail(all(), r, context()), say));
+  polish.classList.add('plain');
+  return el('div', 'mail', subjectLabel, bodyLabel, copy, polish, node);
+}
+
+let redrawBetter = () => {};
 async function betterPanel(r) {
-  const host = hostOf(r.url);
-  const key = `contexto-${host}`;
+  const key = `contexto-${hostOf(r.url)}`;
   const got = await chrome.storage.local.get([key, 'ia']);
   const [ctxLabel, context] = field('¿Qué ofreces, a quién y qué quieres que haga? (muy recomendable)', 'textarea', got[key] || '');
   context.rows = 2;
@@ -265,67 +319,95 @@ async function betterPanel(r) {
   ia.append(...ENGINES.map((e) => { const o = el('option', '', e.name); o.value = e.id; return o; }));
   ia.value = ENGINES.some((e) => e.id === got.ia) ? got.ia : ENGINES[0].id;
   ia.onchange = () => chrome.storage.local.set({ ia: ia.value });
+  const engine = () => ENGINES.find((e) => e.id === ia.value);
+  const about = () => context.value.trim();
 
-  const tasks = el('div');
-  const draw = async () => {
-    const have = { r, saved: await store.get(), site: await siteStore.get(r.url) };
-    if (have.saved && (have.saved.url === r.url || !have.saved.content)) have.saved = undefined;
-    tasks.replaceChildren(...TASKS.map((t) => {
-      const ready = !t.needs || have[t.needs];
-      const msg = el('p', 'done');
-      msg.setAttribute('role', 'status');
-      msg.hidden = true;
-      const go = button(t.button, async () => {
-        const engine = ENGINES.find((e) => e.id === ia.value);
-        await chrome.storage.local.set({ [key]: context.value.trim(), ia: ia.value });
-        msg.hidden = false;
-        try { await navigator.clipboard.writeText(t.prompt({ ...have, context: context.value.trim() })); } catch { msg.textContent = 'No se pudo copiar. Inténtalo otra vez.'; return; }
-        msg.textContent = `Copiado. Pégalo en ${engine.name} con Ctrl+V (o Cmd+V).`;
-        await chrome.tabs.create({ url: engine.open });
-      });
-      const box = el('div', 'task', el('h3', '', t.title), el('p', '', ready ? t.detail : `${t.detail} ${t.missing}`),
-        ready ? go : button(t.needs === 'site' ? 'Ir a Sitio' : 'Ir a Comparar', () => select($(t.needs === 'site' ? 't-site' : 't-vs'), true)), msg);
-      if (!ready) box.querySelector('.btn').classList.add('plain');
-      return box;
-    }));
-  };
-  await draw();
-  $('t-better').addEventListener('click', draw);
+  const mail = el('div', 'task', el('h3', '', 'Correo para el cliente'), el('p', '', 'Te lo redacto aquí con los resultados de la revisión. Puedes retocarlo antes de copiarlo.'));
+  const write = button('Redactar el correo', async () => { write.after(await mailBox(r, engine, about)); write.remove(); });
+  mail.append(write);
+
+  const cards = TASKS.map((t) => {
+    const card = el('div', 'task');
+    const [node, say] = status();
+    const go = sender(t.button, async () => {
+      const have = await stock();
+      await sendTo(engine(), t.prompt({ ...have, context: about() }), say);
+    });
+    const goTab = button(t.needs === 'site' ? 'Ir a Sitio' : 'Ir a Comparar', () => select($(t.needs === 'site' ? 't-site' : 't-vs'), true));
+    goTab.classList.add('plain');
+    const text = el('p');
+    card.append(el('h3', '', t.title), text, go, goTab, node);
+    return { card, update(have) {
+      const ready = !t.needs || !!have[t.needs];
+      text.textContent = ready ? t.detail : `${t.detail} ${t.missing}`;
+      go.hidden = !ready;
+      goTab.hidden = ready;
+    } };
+  });
+  async function stock() {
+    const saved = await store.get();
+    return { r, saved: saved && saved.url !== r.url && saved.content ? saved : undefined, site: await siteStore.get(r.url) };
+  }
+  redrawBetter = async () => { const have = await stock(); cards.forEach((c) => c.update(have)); };
+  await redrawBetter();
   $('p-better').replaceChildren(
     el('h2', '', 'Mejórala con tu IA'),
-    el('p', '', 'Elige qué quieres conseguir. Se copia un encargo con el texto de esta página y se abre tu IA: solo tienes que pegarlo.'),
-    ctxLabel, iaLabel, tasks,
-    el('p', 'note', 'Al pegarlo, el texto de la página llega al servicio que elijas. No lo uses con páginas privadas o con datos de clientes. Revisa siempre la respuesta antes de publicarla.'));
+    el('p', '', 'Elige qué quieres conseguir. Se abre tu IA con el encargo ya escrito, incluido el texto de esta página. Tú solo lo lees y pulsas Enviar.'),
+    ctxLabel, iaLabel, mail, ...cards.map((c) => c.card),
+    el('p', 'note', 'La primera vez, Chrome te pedirá permiso para escribir en esa IA. Al escribirlo, el texto de la página llega a ese servicio: no lo uses con páginas privadas. Revisa la respuesta antes de publicarla.'));
 }
 
 async function citasPanel(r) {
   const host = hostOf(r.url);
-  const records = await citas.all();
-  const s = citationStats(records, host);
-  const [label, question] = field('Una pregunta que haría tu cliente', 'textarea', '');
+  const s = citationStats(await citas.all(), host);
+  const { ia: lastIa, [`contexto-${host}`]: about = '' } = await chrome.storage.local.get(['ia', `contexto-${host}`]);
+  const [label, question] = field('Pregunta', 'textarea', '');
   question.rows = 2;
   question.maxLength = 300;
   question.placeholder = 'Por ejemplo: ¿qué estudio de reformas me recomiendas en Madrid?';
-  const msg = el('p', 'note');
-  msg.setAttribute('role', 'status');
-  const asks = ENGINES.map((e) => {
-    const b = button(e.name, async () => {
-      const q = question.value.trim();
-      if (!q) { msg.textContent = 'Escribe antes la pregunta.'; question.focus(); return; }
-      try { await navigator.clipboard.writeText(q); } catch { msg.textContent = 'No se pudo copiar la pregunta. Cópiala a mano.'; return; }
-      const { quien } = await chrome.storage.local.get('quien');
-      // Al cambiar de web se olvida la marca anterior.
-      await chrome.storage.local.set({ quien: quien?.web === host ? quien : { web: host, marca: '' } });
-      await chrome.tabs.create({ url: e.open });
-    });
-    b.classList.add('plain');
-    return b;
+  const [iaLabel, ia] = field('Dónde hacerla', 'select', '');
+  ia.append(...ENGINES.map((e) => { const o = el('option', '', e.name); o.value = e.id; return o; }));
+  ia.value = ENGINES.some((e) => e.id === lastIa) ? lastIa : ENGINES[0].id;
+  const engine = () => ENGINES.find((e) => e.id === ia.value);
+  const [askNode, askSay] = status();
+  const [readNode, readSay] = status();
+  const answer = el('div');
+  let chatTab;
+
+  const ask = sender('Preguntar', async () => {
+    const q = question.value.trim();
+    if (!q) { askSay('Escribe antes la pregunta.', false); question.focus(); return; }
+    answer.replaceChildren();
+    chatTab = await sendTo(engine(), q, askSay);
   });
+  const ideas = sender('Que mi IA me dé ideas', () => sendTo(engine(), askQuestions(r, about), askSay));
+  ideas.classList.add('plain');
+
+  const read = sender('Leer la respuesta', async () => {
+    readNode.hidden = true;
+    try {
+      // La pestaña que abrimos o, si se ha cerrado, la que esté a la vista.
+      let tab = chatTab && await chrome.tabs.get(chatTab).catch(() => null);
+      if (!tab) [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      const [{ result: address }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => location.href });
+      const where = engineOf(address);
+      if (!where) throw new Error('no es una IA');
+      const { quien } = await chrome.storage.local.get('quien');
+      const box = el('div', 'answer');
+      answer.replaceChildren(box);
+      await answerView(box, where, tab.id, { web: host, marca: quien?.web === host ? quien.marca : '' }, question.value.trim(), () => citasPanel(r));
+    } catch (e) {
+      console.error(e);
+      readSay('No puedo leerla todavía. Abre la pestaña con la respuesta y pulsa el icono de la extensión.', false);
+    }
+  });
+
+  const step = (title, ...rest) => el('li', '', el('h3', '', title), ...rest);
   const history = s.total ? [
     el('h2', '', `Te citan ${s.cited} de ${s.total} ${s.total === 1 ? 'vez' : 'veces'}`),
     ...(s.total < 5 ? [el('p', 'note', 'Aún son pocas comprobaciones para sacar conclusiones.')] : []),
     el('ul', 'topics', ...s.questions.map((q) => {
-      const again = button('Usar otra vez', () => { question.value = q.name; question.focus(); });
+      const again = button('Repetir pregunta', () => { question.value = q.name; question.focus(); question.scrollIntoView({ block: 'center' }); });
       again.classList.add('plain');
       return el('li', '', el('strong', '', q.name), el('p', 'url', `Citada ${q.cited} de ${q.total}. Probada en ${q.engines.join(', ')}.`), again);
     })),
@@ -336,8 +418,13 @@ async function citasPanel(r) {
     }); b.classList.add('plain'); return b; })(),
   ] : [];
   $('p-ia').replaceChildren(
-    el('h2', '', '¿Te citan las IA?'),
-    el('p', '', 'Escribe una pregunta y elige dónde hacerla. Se copia sola: pégala allí y, cuando responda, vuelve a pulsar el icono de la extensión.'),
+    el('h2', '', '¿Te recomiendan las IA?'),
+    el('p', '', `Haz una pregunta como la haría un cliente y mira si la respuesta enlaza ${host} o a otras webs.`),
+    el('ol', 'steps',
+      step('Escribe la pregunta', label, ideas),
+      step('Hazla en una IA', iaLabel, ask, askNode),
+      step('Cuando termine de responder', el('p', '', 'Si las fuentes están plegadas, ábrelas antes.'), read, readNode, answer)),
+    ...history,
     fold('Entrar en mis cuentas de IA',
       el('p', '', 'Entra una vez en cada una. La extensión usa la sesión que tengas abierta en este Chrome y nunca ve tu contraseña.'),
       el('ul', 'topics', ...ENGINES.map((e) => {
@@ -345,42 +432,38 @@ async function citasPanel(r) {
         a.textContent = `Abrir ${e.name}`;
         return el('li', '', a);
       })),
-      el('p', 'note', 'Si compartís ordenador, usad un perfil de Chrome para cada persona: así no se mezclan las cuentas ni las comprobaciones. Hay que instalar la extensión en cada perfil.')),
-    label, el('div', 'asks', ...asks), msg, ...history,
-    el('p', 'note', 'Las fuentes cambian aunque la pregunta sea la misma. Repítela varios días y en conversaciones nuevas. En ChatGPT, Claude y Gemini influye también si la IA ha buscado en internet.'));
+      el('p', 'note', 'Si compartís ordenador, usad un perfil de Chrome para cada persona: así no se mezclan las cuentas ni las comprobaciones.')),
+    el('p', 'note', 'Las fuentes cambian aunque la pregunta sea la misma. Repítela varios días y en conversaciones nuevas.'));
 }
 
 function siteList(rows, mine) {
   return el('ol', 'rank', ...rows.map(([host, note]) => el('li', mine && related(host, mine) ? 'me' : '', el('div', '', host), el('span', '', note))));
 }
 
-// La extensión se ha abierto sobre una conversación con una IA.
-async function chat(engine, tabId) {
+// Qué webs enlaza la respuesta y si está la tuya.
+async function answerView(box, engine, tabId, who, asked, onSaved) {
   const [{ result: found }] = await chrome.scripting.executeScript({ target: { tabId }, func: collectInPage });
   const sites = citedSites(found.links, engine);
-  const { quien = { web: '', marca: '' } } = await chrome.storage.local.get('quien');
-  const [webLabel, web] = field('Tu web', 'input', quien.web);
-  const [brandLabel, brand] = field('Tu marca (opcional)', 'input', quien.marca);
-  const [qLabel, question] = field('Pregunta', 'textarea', found.question);
+  const [webLabel, web] = field('Tu web', 'input', who.web);
+  const [brandLabel, brand] = field('Tu marca (opcional)', 'input', who.marca);
+  const [qLabel, question] = field('Pregunta', 'textarea', asked || found.question);
   web.placeholder = 'tuweb.es';
   question.rows = 2;
   question.maxLength = 300;
+  const head = el('h2');
+  const lead = el('p');
   const list = el('div');
-  const msg = el('p', 'note');
-  msg.setAttribute('role', 'status');
-  $('url').textContent = `Respuesta de ${engine.name}`;
+  const [node, say] = status();
 
   const look = () => {
     const mine = hostOf(web.value);
     const place = mine ? sites.findIndex((s) => related(s.host, mine)) : -1;
     const mentioned = mentions(found.text, brand.value);
     const named = mentioned === null ? '' : mentioned ? ' Sí aparece el nombre de tu marca.' : ' Tampoco aparece el nombre de tu marca.';
-    const [head, lead] = !sites.length ? ['No veo fuentes aquí', `Puede que ${engine.name} haya respondido de memoria o que las fuentes estén plegadas. Ábrelas y vuelve a pulsar el icono.${mentioned ? ' Sí aparece el nombre de tu marca.' : ''}`]
+    [head.textContent, lead.textContent] = !sites.length ? ['No veo fuentes aquí', `Puede que ${engine.name} siga respondiendo, haya contestado de memoria o tenga las fuentes plegadas.${mentioned ? ' Sí aparece el nombre de tu marca.' : ''}`]
       : !mine ? ['¿Cuál es tu web?', `Hay ${sites.length} webs citadas. Escribe la tuya y la busco.`]
       : place >= 0 ? ['¡Te citan!', `Apareces en el puesto ${place + 1} de ${sites.length} webs enlazadas.`]
       : ['Esta vez no te citan', `Hay ${sites.length} webs enlazadas y la tuya no está.${named}`];
-    $('verdict').textContent = head;
-    $('lead').textContent = lead;
     list.replaceChildren(...(sites.length ? [el('h2', '', 'Webs que cita'),
       siteList(sites.map((s) => [s.host, s.pages.length === 1 ? '1 página' : `${s.pages.length} páginas`]), mine)] : []));
     return { mine, cited: place >= 0, mentioned };
@@ -389,21 +472,33 @@ async function chat(engine, tabId) {
 
   const save = button('Guardar resultado', async () => {
     const { mine, cited, mentioned } = look();
-    if (!mine) { msg.textContent = 'Escribe tu web, por ejemplo tuweb.es.'; web.focus(); return; }
-    if (!question.value.trim()) { msg.textContent = 'Escribe la pregunta que hiciste.'; question.focus(); return; }
+    if (!mine) { say('Escribe tu web, por ejemplo tuweb.es.', false); web.focus(); return; }
+    if (!question.value.trim()) { say('Escribe la pregunta que hiciste.', false); question.focus(); return; }
     save.disabled = true;
     await chrome.storage.local.set({ quien: { web: mine, marca: brand.value.trim() } });
     await citas.save([...await citas.all(), { date: Date.now(), engine: engine.name, question: question.value.trim(), mine, cited, mentioned, hosts: sites.map((s) => s.host) }]);
     save.textContent = 'Guardado';
-    msg.textContent = 'Lo verás en la pestaña Citas cuando abras la extensión en tu web.';
+    if (onSaved) await onSaved();
+    else say('Lo verás en la pestaña Citas cuando abras la extensión en tu web.');
   });
-  $('p-chat').replaceChildren(
+  box.replaceChildren(head, lead,
     ...(found.turns > 1 ? [el('p', 'note', 'Esta conversación tiene varias preguntas y se cuentan las fuentes de todas. Para medir bien, usa una conversación por pregunta.')] : []),
-    el('div', 'two', webLabel, brandLabel), qLabel, save, msg, list);
+    list, el('div', 'two', webLabel, brandLabel), qLabel, save, node);
   look();
+}
+
+// El icono se ha pulsado sobre una conversación con una IA.
+async function chat(engine, tabId) {
+  const { quien = { web: '', marca: '' } } = await chrome.storage.local.get('quien');
+  $('url').textContent = engine.name;
+  $('verdict').textContent = '¿Te cita esta respuesta?';
+  $('lead').textContent = 'Estas son las webs que enlaza.';
+  document.querySelector('[role=tablist]').hidden = true;
+  $('report').hidden = true;
+  for (const p of document.querySelectorAll('[role=tabpanel]')) p.hidden = true;
+  await answerView($('p-chat'), engine, tabId, quien);
   $('p-chat').hidden = false;
   document.querySelector('main').hidden = false;
-  document.body.classList.add('ready');
 }
 
 const tabs = [...document.querySelectorAll('[role=tab]')];
@@ -415,6 +510,7 @@ function select(tab, focus) {
     $(t.getAttribute('aria-controls')).hidden = !on;
   }
   document.querySelector('main').scrollTop = 0;
+  if (tab.id === 't-better') redrawBetter();
   if (focus) tab.focus();
 }
 tabs.forEach((t, i) => {
@@ -427,35 +523,43 @@ tabs.forEach((t, i) => {
   };
 });
 
-async function run() {
-  let data, tabId;
+function stop(title, text) {
+  $('verdict').textContent = title;
+  $('lead').textContent = text;
+  $('again').hidden = false;
+}
+
+let turn = 0;
+async function run(target) {
+  const mine = ++turn; // Si llega otra petición, esta se abandona.
+  let data, tabId = target;
+  $('verdict').textContent = 'Mirando la página…';
+  $('lead').textContent = 'Suele tardar unos segundos.';
+  $('again').hidden = $('report').hidden = document.querySelector('main').hidden = document.querySelector('[role=tablist]').hidden = true;
+  $('p-chat').hidden = true;
   try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    tabId = tab.id;
+    if (!tabId) [{ id: tabId }] = await chrome.tabs.query({ active: true, currentWindow: true });
     const [{ result: address }] = await chrome.scripting.executeScript({ target: { tabId }, func: () => location.href });
     const engine = engineOf(address);
-    if (engine) return await chat(engine, tabId);
-    const [res] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['src/extract.js'] });
+    if (engine) {
+      if (mine === turn) await chat(engine, tabId);
+      $('again').hidden = false;
+      return;
+    }
+    const [res] = await chrome.scripting.executeScript({ target: { tabId }, files: ['src/extract.js'] });
     data = res.result;
   } catch (e) {
     console.error(e);
   }
-  if (!data || !/^https?:/.test(data.url)) {
-    $('verdict').textContent = 'Aquí no puedo mirar';
-    $('lead').textContent = 'Chrome no lo permite en sus propias páginas ni en su tienda. Abre una web y prueba otra vez.';
-    return;
-  }
-  if (!/html/.test(data.contentType)) {
-    $('verdict').textContent = 'Esto es un archivo';
-    $('lead').textContent = 'Solo puedo revisar páginas web. Abre una y prueba otra vez.';
-    return;
-  }
+  if (mine !== turn) return;
+  if (!data || !/^https?:/.test(data.url)) return stop('Pulsa el icono en la web que quieras mirar', 'Ve a esa pestaña y pulsa el icono de la extensión. No funciona en las páginas internas de Chrome ni en su tienda.');
+  if (!/html/.test(data.contentType)) return stop('Esto es un archivo', 'Solo puedo revisar páginas web. Abre una y pulsa el icono.');
   const r = analyze(data);
   $('url').textContent = shortUrl(r.url);
   $('url').title = r.url;
   [$('verdict').textContent, $('lead').textContent] = verdict(r);
-  $('p-home').append(...home(r, tabId));
-  $('p-all').append(
+  $('p-home').replaceChildren(...home(r, tabId));
+  $('p-all').replaceChildren(
     el('h2', '', 'Para Google y otros buscadores (SEO)'), ...checks(r.seo, tabId),
     el('h2', '', 'Para las respuestas con IA (GEO)'), ...checks(r.geo, tabId),
     fold('Ver quién puede entrar', botTable(r.bots), el('p', 'note', 'Según robots.txt. Los que entran a petición de un usuario pueden no seguirlo.')));
@@ -470,9 +574,10 @@ async function run() {
     $('p-vs').replaceChildren(...versus(r, saved, refresh));
   };
   await refresh();
+  if (mine !== turn) return;
   document.querySelector('[role=tablist]').hidden = false;
   document.querySelector('main').hidden = false;
-  document.body.classList.add('ready');
+  $('again').hidden = false;
   select(tabs[0]);
 
   $('report').hidden = false;
@@ -484,4 +589,13 @@ async function run() {
     await chrome.tabs.create({ url: `report.html?id=${id}` });
   };
 }
+
+const opened = Date.now();
+chrome.storage.session.onChanged.addListener(async ({ objetivo }) => {
+  const o = objetivo?.newValue;
+  // El clic que abre el panel ya lo atiende la primera lectura.
+  if (!o || o.at < opened + 700) return;
+  if (o.windowId === (await chrome.windows.getCurrent()).id) run(o.tabId);
+});
+$('again').onclick = () => run();
 run();

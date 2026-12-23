@@ -9,14 +9,14 @@ Extensión de Chrome que revisa el SEO de la página abierta y si los buscadores
 1. Descarga esta carpeta.
 2. Abre `chrome://extensions` y activa el **Modo de desarrollador**.
 3. Pulsa **Cargar descomprimida** (o **Cargar extensión sin empaquetar**) y elige la carpeta `radiografia-seo-geo`.
-4. Abre una web y pulsa el icono de la extensión.
+4. Abre una web y pulsa el icono de la extensión. Se abre un panel a la derecha que sigue ahí aunque cambies de pestaña. Para mirar otra web, vuelve a pulsar el icono en ella.
 
 ## Qué más hace
 
-- **Mejorar:** prepara encargos para tu propia IA con el texto real de la página: qué le falta, títulos, cómo hacerla más citable, comparación con un competidor, plan de contenidos y correo para el cliente. Se copian al portapapeles; la extensión no envía nada.
+- **Mejorar:** prepara encargos para tu propia IA con el texto real de la página: qué le falta, títulos, cómo hacerla más citable, comparación con un competidor, y plan de contenidos. Abre la IA y deja el encargo escrito; tú lo lees y pulsas Enviar. La primera vez, Chrome pide permiso para esa IA. El correo para el cliente sale redactado en el propio panel.
 - **Código para arreglarlo:** muchos avisos incluyen un borrador para copiar, hecho con los datos de la página. Revísalo antes de publicarlo.
-- **Sitio:** revisa hasta 25 páginas de la misma web, elegidas del sitemap o de los enlaces, de cuatro en cuatro y respetando `robots.txt`.
-- **Citas:** copia una pregunta y abre ChatGPT, Perplexity, Claude, Gemini o Copilot con tu propia sesión. Al pulsar el icono sobre la respuesta, dice si te enlazan, en qué puesto y a quién más. Cuenta «2 de 5 veces» porque las fuentes cambian entre repeticiones ([Sielinski, 2026](https://arxiv.org/abs/2603.08924)).
+- **Sitio:** revisa hasta 25 páginas de la misma web, elegidas del sitemap o de los enlaces, de cuatro en cuatro y respetando `robots.txt`. Enseña cada página y si está bien o qué le pasa.
+- **Citas:** escribe tu pregunta en ChatGPT, Perplexity, Claude, Gemini o Copilot, con tu propia sesión. Cuando responda, **Leer la respuesta** dice si te enlazan, en qué puesto y a quién más. Cuenta «2 de 5 veces» porque las fuentes cambian entre repeticiones ([Sielinski, 2026](https://arxiv.org/abs/2603.08924)).
 - **Seguir esta página:** guarda cómo está hoy y enseña después qué se ha arreglado.
 - **Crear informe:** abre un informe con tu logo, color y comentario para guardarlo como PDF.
 
@@ -26,7 +26,7 @@ En la pestaña **Comparar**, guarda una página, abre la otra y vuelve a pulsar 
 
 ## Privacidad
 
-Solo actúa al pulsar el icono. Vuelve a pedir la página sin cookies y lee `robots.txt` y `llms.txt` de esa misma web; la vista previa carga su imagen para redes. No envía datos a terceros. Si guardas una página para compararla, se queda en la memoria de Chrome y se borra al cerrarlo, igual que los informes. En tu navegador sí se conservan tu nombre, logo y color, las páginas que sigues, el contexto que escribas de cada negocio y las comprobaciones de citas que guardes (pregunta, webs citadas y si aparece tu marca, no la conversación). La extensión no ve tus contraseñas. Al revisar el sitio se piden más páginas de esa misma web.
+Solo actúa al pulsar el icono. Vuelve a pedir la página sin cookies y lee `robots.txt` y `llms.txt` de esa misma web; la vista previa carga su imagen para redes. No envía datos a su autora. Los encargos y las preguntas se escriben en la IA que elijas, solo cuando pulsas el botón. Si guardas una página para compararla, se queda en la memoria de Chrome y se borra al cerrarlo, igual que los informes. En tu navegador sí se conservan tu nombre, logo y color, las páginas que sigues, el contexto que escribas de cada negocio y las comprobaciones de citas que guardes (pregunta, webs citadas y si aparece tu marca, no la conversación). La extensión no ve tus contraseñas. Al revisar el sitio se piden más páginas de esa misma web.
 
 ## Qué no puede saber
 

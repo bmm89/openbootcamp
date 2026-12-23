@@ -81,18 +81,15 @@ export const TASKS = [
 2. Señala las que parecen competir por la misma búsqueda y si las unirías.
 3. Propón 8 contenidos nuevos, por prioridad: título, pregunta del cliente que responde, formato y a qué página existente enlazaría.
 4. Ordénalos en un plan de 4 semanas asumible por una sola persona.`, r, context,
-    material('páginas del sitio', site.pages.map((p) => `- ${p.title || '(sin título)'} | ${p.url}`).join('\n')), material('texto de la página abierta', r.content, 6000)),
-  },
-  {
-    id: 'correo', title: 'Correo para el cliente', button: 'Redactar el correo',
-    detail: 'Los resultados explicados sin tecnicismos y con una propuesta de siguientes pasos.',
-    prompt: ({ r, context, site }) => build(`Redacta un correo para mi cliente con el resultado de la revisión de su página. Máximo 200 palabras, tono cercano y profesional, sin tecnicismos ni alarmismo.
-
-Estructura: qué funciona ya, los 3 cambios que haría primero y qué gana con cada uno, y una pregunta final para acordar el siguiente paso. No pongas precios ni plazos: déjalos como [POR CONFIRMAR]. Añade dos opciones de asunto.`, r, context,
-    material('resultado de la revisión', [
-      ...r.answers.map((a) => `${a.q} ${a.chip}. ${a.text}`),
-      ...r.todo.map((c) => `Mejorar: ${c.title}. ${c.detail}`),
-      ...(site?.issues || []).map((c) => `En el resto del sitio, ${c.title}. ${c.detail}`),
-    ].join('\n')), material('texto de la página', r.content, 5000)),
+    material('páginas del sitio', site.pages.filter((p) => p.live).map((p) => `- ${p.title || '(sin título)'} | ${p.url}`).join('\n')), material('texto de la página abierta', r.content, 6000)),
   },
 ];
+
+// El correo ya sale redactado en el panel; esto lo pule con la IA.
+export const polishEmail = (draft, r, context) => `Mejora este correo para mi cliente. Mantén los hechos tal como están: no añadas problemas, datos, precios, plazos ni promesas de posiciones. Que suene cercano y profesional, sin tecnicismos, y que no pase de 200 palabras. Devuélveme solo el asunto y el correo, listos para copiar.
+${context ? `\nContexto del negocio: ${context}\n` : ''}
+${material('borrador', draft)}
+
+${material('texto de la página, solo como contexto', r.content, 3000)}`;
+
+export const askQuestions = (r, context) => build(`Propón 8 preguntas que un posible cliente escribiría en una IA como ChatGPT y en las que esta web podría aparecer como recomendación o como fuente. Sin nombrar la marca. Mezcla preguntas para comparar opciones, resolver dudas y decidirse. Devuelve solo la lista, ordenada de más a menos interesante para el negocio.`, r, context, material('texto de la página', r.content, 8000));

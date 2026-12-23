@@ -75,7 +75,9 @@ export function pickPages({ urls, robots, current }, max = MAX_PAGES) {
 
 export function analyzeSite(pages, source) {
   const issues = [];
-  const add = (level, basis, title, detail, list) => {
+  const notes = new Map(pages.map((p) => [p.url, []]));
+  const add = (level, basis, title, detail, list, short) => {
+    for (const p of list) notes.get(p.url).push({ level, text: short });
     if (list.length) issues.push({ level, basis, title: `${title}: ${list.length}`, detail, urls: list.map((p) => p.url) });
   };
   const broken = pages.filter((p) => p.status === 404 || p.status === 410 || p.status >= 500);
@@ -91,14 +93,20 @@ export function analyzeSite(pages, source) {
     return [...seen.values()].filter((l) => l.length > 1).flat();
   };
   const inMap = source === 'sitemap';
-  add('fail', 'oficial', 'Páginas con error', 'No cargan. Arréglalas, redirígelas o deja de enlazarlas.', broken);
-  add('fail', 'oficial', 'Páginas sin título', 'Cada página necesita un título propio.', live.filter((p) => !p.title));
-  add('warn', 'oficial', 'Páginas que piden no salir en buscadores', inMap ? 'Llevan noindex. Si alguna está en el sitemap, es contradictorio: quita una cosa o la otra.' : 'Llevan noindex. Comprueba que sea a propósito.', noindex);
-  add('warn', 'oficial', 'Páginas con el título repetido', 'Dales un título distinto para que se sepa cuál es cuál.', repeated('title'));
-  add('warn', 'estudio', 'Páginas casi vacías sin JavaScript', 'Menos de 50 palabras en el HTML inicial. Muchos robots de IA podrían no ver el contenido.', live.filter((p) => p.words < 50));
-  add('warn', 'oficial', 'Páginas sin descripción', 'Empieza por las que más visitas reciben.', live.filter((p) => !p.description));
-  add('warn', 'oficial', 'Páginas con la descripción repetida', 'Escribe una para cada página, al menos en las importantes.', repeated('description'));
-  add('warn', 'practica', 'Páginas sin titular principal (H1)', 'Un H1 claro ayuda a entender de qué trata cada una.', live.filter((p) => !p.h1));
-  add('unknown', 'oficial', 'Páginas que no se pudieron leer', 'La web rechazó la visita, tardó demasiado o redirige a otro dominio.', unread);
-  return { checked: pages.length, broken: broken.length, pages: live.map((p) => ({ url: p.url, title: p.title })), read: read.length, source, issues };
+  add('fail', 'oficial', 'Páginas con error', 'No cargan. Arréglalas, redirígelas o deja de enlazarlas.', broken, 'No carga');
+  add('fail', 'oficial', 'Páginas sin título', 'Cada página necesita un título propio.', live.filter((p) => !p.title), 'Sin título');
+  add('warn', 'oficial', 'Páginas que piden no salir en buscadores', inMap ? 'Llevan noindex. Si alguna está en el sitemap, es contradictorio: quita una cosa o la otra.' : 'Llevan noindex. Comprueba que sea a propósito.', noindex, 'Pide no salir en buscadores');
+  add('warn', 'oficial', 'Páginas con el título repetido', 'Dales un título distinto para que se sepa cuál es cuál.', repeated('title'), 'Título repetido');
+  add('warn', 'estudio', 'Páginas casi vacías sin JavaScript', 'Menos de 50 palabras en el HTML inicial. Muchos robots de IA podrían no ver el contenido.', live.filter((p) => p.words < 50), 'Casi vacía sin JavaScript');
+  add('warn', 'oficial', 'Páginas sin descripción', 'Empieza por las que más visitas reciben.', live.filter((p) => !p.description), 'Sin descripción');
+  add('warn', 'oficial', 'Páginas con la descripción repetida', 'Escribe una para cada página, al menos en las importantes.', repeated('description'), 'Descripción repetida');
+  add('warn', 'practica', 'Páginas sin titular principal (H1)', 'Un H1 claro ayuda a entender de qué trata cada una.', live.filter((p) => !p.h1), 'Sin H1');
+  add('unknown', 'oficial', 'Páginas que no se pudieron leer', 'La web rechazó la visita, tardó demasiado o redirige a otro dominio.', unread, 'No se pudo leer');
+  return { checked: pages.length, broken: broken.length, 
+    pages: pages.map((p) => {
+      const list = notes.get(p.url);
+      const level = ['fail', 'warn', 'unknown'].find((l) => list.some((n) => n.level === l)) || 'ok';
+      return { url: p.url, title: p.title || '', live: live.includes(p), level, notes: list.map((n) => n.text) };
+    }),
+    read: read.length, source, issues };
 }

@@ -2,6 +2,7 @@
 // activeTab exige un clic real en el icono, así que la copia de prueba recibe
 // permiso solo para 127.0.0.1 y para un ChatGPT simulado. La extensión que se instala no lo lleva.
 const { chromium } = require('playwright');
+const https = require('https'), { execFileSync } = require('child_process');
 const http = require('http'), fs = require('fs'), os = require('os'), path = require('path');
 const assert = require('assert/strict');
 const root = path.join(__dirname, '..');
@@ -31,14 +32,28 @@ let fixedPage = false;
 
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'radiografia-'));
   const ext = path.join(tmp, 'ext');
-  for (const f of ['manifest.json', 'popup.html', 'popup.css', 'popup.js', 'report.html', 'report.css', 'report.js', 'src', 'icons', 'fonts']) fs.cpSync(path.join(root, f), path.join(ext, f), { recursive: true });
+  for (const f of ['manifest.json', 'background.js', 'panel.html', 'panel.css', 'panel.js', 'report.html', 'report.css', 'report.js', 'src', 'icons', 'fonts']) fs.cpSync(path.join(root, f), path.join(ext, f), { recursive: true });
   const m = JSON.parse(fs.readFileSync(path.join(ext, 'manifest.json')));
   m.host_permissions = ['http://127.0.0.1/*', 'https://chatgpt.com/*'];
   fs.writeFileSync(path.join(ext, 'manifest.json'), JSON.stringify(m));
 
+  // ChatGPT simulado: chatgpt.com apunta a este servidor local, también en las pestañas que abre la extensión.
+  const [key, cert] = [path.join(tmp, 'k.pem'), path.join(tmp, 'c.pem')];
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=chatgpt.com', '-keyout', key, '-out', cert], { stdio: 'ignore' });
+  const fakeAi = https.createServer({ key: fs.readFileSync(key), cert: fs.readFileSync(cert) }, (q, r) => {
+    r.setHeader('content-type', 'text/html; charset=utf-8');
+    r.end(`<main>
+      <div data-message-author-role="user">¿Cómo aíslo un piso? <a href="https://no-cuenta.es">x</a></div>
+      <p>Según <a href="https://www.idae.es/guia?utm_source=chatgpt.com">IDAE</a> y <a href="https://blog.miweb.es/aislar">Mi Estudio</a>.</p>
+      <a href="https://openai.com/policies">Condiciones</a>
+      <div id="prompt-textarea" contenteditable="true" style="min-height:40px;white-space:pre-wrap"></div></main>`);
+  }).listen(0, '127.0.0.1');
+  await new Promise((ok) => fakeAi.once('listening', ok));
+
   const ctx = await chromium.launchPersistentContext(path.join(tmp, 'profile'), {
     channel: 'chromium', headless: true, deviceScaleFactor: 2, viewport: { width: 440, height: 590 },
-    args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`],
+    args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`, '--no-proxy-server', '--ignore-certificate-errors',
+      `--host-resolver-rules=MAP chatgpt.com 127.0.0.1:${fakeAi.address().port}`],
   });
   ctx.setDefaultTimeout(8000);
   try {
@@ -55,7 +70,7 @@ let fixedPage = false;
         const query = chrome.tabs.query.bind(chrome.tabs);
         chrome.tabs.query = async () => (await query({})).filter((t) => t.url?.startsWith(u) || (u === 'chrome:' && t.index === 1));
       }, match);
-      await p.goto(`chrome-extension://${id}/popup.html`);
+      await p.goto(`chrome-extension://${id}/panel.html`);
       return p;
     };
     const p = await open(site);
@@ -98,17 +113,16 @@ let fixedPage = false;
 
     await p.click('#t-site');
     await p.click('text=Revisar el sitio');
-    await p.waitForSelector('text=Lo que se repite en el sitio');
+    await p.waitForSelector('text=Qué falla y en cuántas');
     const siteText = await p.textContent('#p-site');
     assert.match(siteText, /con error: 2/); // la portada y /rota
     assert.match(siteText, /título repetido: 2/);
+    // Cada página sale con su estado.
+    assert.match(siteText, /0 de 5 páginas están bien/);
+    assert.match(siteText, /\/rota[\s\S]*?No carga/);
     await shot('sitio');
 
     // Citas: respuesta simulada; no prueba la página real de ChatGPT.
-    await ctx.route('https://chatgpt.com/**', (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<main>
-      <div data-message-author-role="user">¿Cómo aíslo un piso? <a href="https://no-cuenta.es">x</a></div>
-      <p>Según <a href="https://www.idae.es/guia?utm_source=chatgpt.com">IDAE</a> y <a href="https://blog.miweb.es/aislar">Mi Estudio</a>.</p>
-      <a href="https://openai.com/policies">Condiciones</a></main>` }));
     await (await ctx.newPage()).goto('https://chatgpt.com/c/1');
     const ai = await open('https://chatgpt.com');
     await ai.waitForSelector('text=¿Cuál es tu web?');
@@ -142,13 +156,19 @@ let fixedPage = false;
     await again.click('text=Mejorar esta página');
     await again.fill('#p-better textarea', 'Estudio de reformas');
     if (shots) await again.screenshot({ path: path.join(shots, 'mejorar.png') });
+    // El correo sale redactado en el panel, sin pasar por ninguna IA.
+    await again.click('text=Redactar el correo');
+    const mail = await again.inputValue('.mail textarea');
+    assert.match(mail, /Hola \[NOMBRE\]:[\s\S]*Esto es lo que mejoraría primero[\s\S]*Un saludo,\nBerta Mallenco/);
+    assert.doesNotMatch(mail, /robots|noindex|JSON|H1|undefined/);
+    await again.locator('.mail').scrollIntoViewIfNeeded();
+    if (shots) await again.screenshot({ path: path.join(shots, 'correo.png') });
     const [aiTab] = await Promise.all([ctx.waitForEvent('page'), again.click('text=Comparar contenidos')]);
-    await aiTab.waitForURL('https://chatgpt.com/**');
-    await again.bringToFront();
-    const pasted = await again.evaluate(() => navigator.clipboard.readText());
+    await again.waitForSelector('text=Ya está escrito en ChatGPT');
+    const pasted = await aiTab.innerText('#prompt-textarea');
     assert.match(pasted, /Estudio de reformas[\s\S]*## Aislamiento\n[\s\S]*## Precios 2026/);
-    await again.waitForSelector('text=Copiado. Pégalo en ChatGPT');
-    await again.locator('.done:visible').scrollIntoViewIfNeeded();
+    await again.bringToFront();
+    await again.locator('.done:visible').last().scrollIntoViewIfNeeded();
     if (shots) await again.screenshot({ path: path.join(shots, 'mejorar2.png') });
     assert.match(await again.innerText('#p-better'), /Ir a Sitio|Pedir el plan/);
     await aiTab.close();
@@ -158,9 +178,17 @@ let fixedPage = false;
     assert.equal(await again.getAttribute('#p-ia a:has-text("Abrir Claude")', 'href'), 'https://claude.ai/new');
     if (shots) await again.screenshot({ path: path.join(shots, 'cuentas.png') });
     await again.click('text=Entrar en mis cuentas de IA');
-    await again.click('#p-ia >> text="Perplexity"');
+    await again.click('#p-ia >> text="Preguntar"');
     await again.waitForSelector('text=Escribe antes la pregunta');
+    await again.fill('#p-ia .steps textarea', '¿Quién aísla pisos en Madrid?');
+    const [asked] = await Promise.all([ctx.waitForEvent('page'), again.click('#p-ia >> text="Preguntar"')]);
+    await again.waitForSelector('#p-ia >> text=Ya está escrito en ChatGPT');
+    assert.equal(await asked.innerText('#prompt-textarea'), '¿Quién aísla pisos en Madrid?');
+    await again.click('text=Leer la respuesta');
+    await again.waitForSelector('.answer >> text=Esta vez no te citan');
     if (shots) await again.screenshot({ path: path.join(shots, 'citas.png') });
+    await again.click('.answer >> text=Guardar resultado');
+    await again.waitForSelector('text=Te citan 0 de 2 veces');
     await again.click('#t-vs');
     assert.match(await again.innerText('#p-vs'), /\/rival[\s\S]*Texto sin JavaScript\s+\d+ %\s+100 %[\s\S]*Precios 2026/);
     if (shots) await again.screenshot({ path: path.join(shots, 'comparar.png') });
@@ -173,7 +201,7 @@ let fixedPage = false;
     await report.setInputFiles('#logo', path.join(root, 'icons/128.png'));
     await report.waitForSelector('.who img');
     const text = await report.innerText('#report');
-    for (const re of [/Para Cliente de prueba/, /Qué mejorar/, /hay 2 páginas que no cargan/, /Qué ha cambiado/, /Citada en 0 de 1 comprobación/, /El resto del sitio/, /Frente a otra página/, /Lo que ya está bien/]) assert.match(text, re);
+    for (const re of [/Para Cliente de prueba/, /Qué mejorar/, /hay 2 páginas que no cargan/, /Qué ha cambiado/, /Citada en 0 de 2 comprobaciones/, /El resto del sitio/, /Frente a otra página/, /Lo que ya está bien/]) assert.match(text, re);
     await report.click('#copy');
     await report.waitForSelector('text=Informe copiado');
     assert.match(await report.evaluate(() => navigator.clipboard.readText()), /## El resto del sitio[\s\S]*## Comparación/);
@@ -188,10 +216,11 @@ let fixedPage = false;
     await again.waitForSelector('text=Guardar esta página');
 
     const bad = await open('chrome:');
-    await bad.waitForFunction(() => /no puedo mirar/.test(document.getElementById('verdict').textContent));
+    await bad.waitForFunction(() => /Pulsa el icono en la web/.test(document.getElementById('verdict').textContent));
     if (shots) await bad.screenshot({ path: path.join(shots, 'error.png') });
+    assert.ok(await bad.isVisible('footer >> text=Creado por Berta Mallenco'));
     console.log('E2E correcto');
   } finally {
-    await ctx.close(); server.close(); fs.rmSync(tmp, { recursive: true, force: true });
+    await ctx.close(); server.close(); fakeAi.close(); fs.rmSync(tmp, { recursive: true, force: true });
   }
 })().catch((e) => { console.error(e); process.exit(1); });

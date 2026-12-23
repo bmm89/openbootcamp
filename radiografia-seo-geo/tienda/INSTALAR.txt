@@ -9,11 +9,13 @@ CÓMO INSTALARLA (en un ordenador, con Chrome)
 5. Pulsa la pieza de puzle, junto a la barra de direcciones, y fija el icono.
 
 CÓMO USARLA
-Abre cualquier web y pulsa el icono.
+Abre cualquier web y pulsa el icono. El panel se queda abierto a la derecha.
+Para mirar otra web, vuelve a pulsar el icono en ella.
+La primera vez que uses una IA, Chrome te pedirá permiso para escribir en ella.
 
 PRIVACIDAD
 Funciona en tu navegador y no envía tus datos a su autora.
-Si pegas un encargo en una IA, ese texto lo recibe el servicio que elijas.
+Si usas una IA, el servicio que elijas recibe el texto que se escribe en ella.
 
 ACTUALIZACIONES
 Esta copia no se actualiza sola.
