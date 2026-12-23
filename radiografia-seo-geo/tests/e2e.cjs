@@ -250,6 +250,10 @@ let fixedPage = false;
     const bytes = fs.readFileSync(saved);
     assert.equal(bytes.subarray(0, 2).toString(), 'PK');
     assert.ok(bytes.length > 50_000);
+    // La marca de prueba lleva símbolos: todo el XML tiene que seguir siendo válido.
+    const xml = execFileSync('unzip', ['-p', saved, 'docProps/app.xml', 'docProps/core.xml'], { encoding: 'utf8' });
+    assert.match(xml, /Estudio &lt;Demo&gt;/);
+    assert.doesNotMatch(xml, /<Demo>|<b>/);
     if (shots) fs.copyFileSync(saved, path.join(shots, 'deck.pptx'));
 
     const bad = await open('chrome:');

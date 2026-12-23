@@ -22,7 +22,8 @@ export function buildDeck(Pptx, a, { brand, client, color = '#ffd64f', logos = {
   p.layout = 'LAYOUT_WIDE'; // 13,33 × 7,5 pulgadas
   p.title = `Auditoría web de ${name}`;
   p.author = brand || '';
-  p.company = brand || '';
+  // PptxGenJS no protege este campo: un «&» en el nombre dejaría el archivo ilegible.
+  p.company = (brand || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   p.lang = 'es-ES';
   p.theme = { headFontFace: FONT, bodyFontFace: FONT };
   const rect = p.ShapeType.rect, round = p.ShapeType.roundRect;
