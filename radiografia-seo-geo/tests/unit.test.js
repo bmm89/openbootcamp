@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseRobots, isAllowed, matches } from '../src/robots.js';
 import { pickPages, analyzeSite } from '../src/site.js';
+import { engineOf, ENGINES, citedSites, mentions, citationStats, hostOf, related } from '../src/citas.js';
+import { issueId, pageKey, snapshot, progress } from '../src/progress.js';
 import { shorten, analyze, coverage, readJsonLd, countQuotes, countFigures, compare, toMarkdown } from '../src/analyze.js';
 
 test('robots: grupo propio frente a comodín, y agentes agrupados', () => {
@@ -151,4 +153,46 @@ test('sitio: agrupa problemas y no confunde un bloqueo con una página rota', ()
   assert.deepEqual(of(/no salir/), ['g']);
   assert.equal(of(/sin descripción/), undefined);
   assert.deepEqual(of(/no se pudieron leer/), ['e', 'f']);
+});
+
+test('citas: reconoce la IA y no se deja engañar por el dominio', () => {
+  assert.equal(engineOf('https://www.perplexity.ai/search/x').id, 'perplexity');
+  assert.equal(engineOf('https://gemini.google.com/app').id, 'gemini');
+  assert.equal(engineOf('https://www.google.com/search?q=a'), undefined);
+  assert.equal(engineOf('https://notchatgpt.com/'), undefined);
+  assert.equal(hostOf('WWW.TuWeb.es/x'), 'tuweb.es');
+  assert.equal(hostOf('no es una web'), '');
+  assert.equal(related('blog.a.es', 'a.es'), true);
+  assert.equal(related('nota.es', 'a.es'), false);
+});
+test('citas: agrupa webs en orden y descarta enlaces propios', () => {
+  const s = citedSites(['https://chatgpt.com/c/1', 'https://www.b.es/x?utm_source=chatgpt.com', 'https://b.es/y#z', 'https://help.openai.com/', 'https://a.es/', 'mailto:x@y.z'], ENGINES[0]);
+  assert.deepEqual(s, [{ host: 'b.es', pages: ['https://www.b.es/x', 'https://b.es/y'] }, { host: 'a.es', pages: ['https://a.es/'] }]);
+  assert.equal(citedSites(['https://www.google.com/url?q=https%3A%2F%2Fa.es%2F'], ENGINES[3])[0].host, 'a.es');
+});
+test('citas: nombre de marca completo, sin tildes ni mayúsculas', () => {
+  assert.equal(mentions('Recomiendo Arquitectura Peñón (Madrid).', 'arquitectura penon'), true);
+  assert.equal(mentions('El peñonazo', 'Peñón'), false);
+  assert.equal(mentions('algo', ''), null);
+});
+test('citas: solo cuenta las de esa web', () => {
+  const rec = (mine, cited, hosts, engine = 'ChatGPT') => ({ mine, cited, hosts, engine, question: 'q', mentioned: null });
+  const s = citationStats([rec('a.es', true, ['a.es', 'r.es']), rec('a.es', false, ['r.es'], 'Claude'), rec('otra.es', true, ['z.es'])], 'a.es');
+  assert.deepEqual([s.total, s.cited], [2, 1]);
+  assert.deepEqual(s.rivals, [{ host: 'r.es', times: 2 }]);
+  assert.deepEqual(s.questions[0].engines, ['ChatGPT', 'Claude']);
+});
+test('seguimiento: un aviso que cambia de cifra sigue pendiente', () => {
+  assert.equal(issueId('3 de 9 imágenes sin texto alternativo'), issueId('1 de 1 imagen sin texto alternativo'));
+  assert.equal(issueId('Sin JavaScript solo se ve el 5 % del texto'), issueId('Sin JavaScript se ve el 70 % del texto'));
+  assert.notEqual(issueId('Falta el título'), issueId('Falta la descripción para Google'));
+  const before = snapshot(analyze(base({ description: '', images: { total: 3, noAlt: ['a', 'b'] } })), 1);
+  const after = snapshot(analyze(base({ viewport: '', images: { total: 3, noAlt: ['a'] } })), 2);
+  const p = progress(before, after);
+  assert.deepEqual([p.fixed, p.added, p.pending], [['Falta la descripción para Google'], ['Sin configuración para móvil'], 1]);
+});
+test('seguimiento: una revisión a medias no cuenta como arreglo', () => {
+  const before = snapshot(analyze(base({ robots: { status: 200, text: 'User-agent: *\nDisallow: /' } })), 1);
+  assert.equal(progress(before, snapshot(analyze(base({ robots: null })), 2)), null);
+  assert.equal(pageKey('https://a.es/p?utm_source=x&id=1#h'), pageKey('https://a.es/p?id=1'));
 });

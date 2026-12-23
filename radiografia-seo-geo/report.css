@@ -43,6 +43,9 @@ h2 { font-size: 21px; font-weight: 750; margin: 34px 0 10px; break-after: avoid;
 .urls { margin-top: 4px; font-size: 13px; }
 #report .urls li { display: block; padding: 1px 0; border: 0; overflow-wrap: anywhere; }
 a { color: #4b32a8; }
+.changes { margin-top: 6px; } .changes li { padding: 3px 0; overflow-wrap: anywhere; }
+.sub { font-size: 16px; margin: 18px 0 4px; }
+#report th { overflow-wrap: anywhere; }
 .good { columns: 2; column-gap: 32px; font-size: 14px; }
 .good li { padding: 4px 0; break-inside: avoid; overflow-wrap: anywhere; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }

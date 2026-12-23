@@ -1,6 +1,6 @@
 // Carga la extensión en Chromium y analiza una web local de prueba.
 // activeTab exige un clic real en el icono, así que la copia de prueba recibe
-// permiso solo para 127.0.0.1. La extensión que se instala no lo lleva.
+// permiso solo para 127.0.0.1 y para un ChatGPT simulado. La extensión que se instala no lo lleva.
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), os = require('os'), path = require('path');
 const assert = require('assert/strict');
@@ -14,6 +14,7 @@ const html = `<!doctype html><html lang="es"><head><title>Guía de rehabilitaci�
 <h4>Fachada</h4><p>Cuesta 90 € por metro.</p><h2>&lt;b&gt;Ayudas&lt;/b&gt;</h2><div id="app"></div></main>
 <script>document.getElementById('app').innerHTML='<p>'+Array.from({length:400},(_,i)=>'palabra'+i).join(' ')+'</p>'</script></body></html>`;
 
+let fixedPage = false;
 (async () => {
   const server = http.createServer((q, r) => {
     if (q.url === '/robots.txt') return r.end('User-agent: OAI-SearchBot\nDisallow: /\n\nUser-agent: GPTBot\nDisallow: /');
@@ -23,7 +24,7 @@ const html = `<!doctype html><html lang="es"><head><title>Guía de rehabilitaci�
     r.setHeader('content-type', 'text/html; charset=utf-8');
     // Una CSP estricta no debe impedir el análisis.
     r.setHeader('content-security-policy', "connect-src 'none'");
-    r.end(html);
+    r.end(fixedPage ? html.replace('<head>', '<head><meta name="description" content="Guía breve">') : html);
   }).listen(0, '127.0.0.1');
   await new Promise((ok) => server.once('listening', ok));
   const site = `http://127.0.0.1:${server.address().port}/guia`;
@@ -32,13 +33,14 @@ const html = `<!doctype html><html lang="es"><head><title>Guía de rehabilitaci�
   const ext = path.join(tmp, 'ext');
   for (const f of ['manifest.json', 'popup.html', 'popup.css', 'popup.js', 'report.html', 'report.css', 'report.js', 'src', 'icons', 'fonts']) fs.cpSync(path.join(root, f), path.join(ext, f), { recursive: true });
   const m = JSON.parse(fs.readFileSync(path.join(ext, 'manifest.json')));
-  m.host_permissions = ['http://127.0.0.1/*'];
+  m.host_permissions = ['http://127.0.0.1/*', 'https://chatgpt.com/*'];
   fs.writeFileSync(path.join(ext, 'manifest.json'), JSON.stringify(m));
 
   const ctx = await chromium.launchPersistentContext(path.join(tmp, 'profile'), {
     channel: 'chromium', headless: true, deviceScaleFactor: 2, viewport: { width: 440, height: 590 },
     args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`],
   });
+  ctx.setDefaultTimeout(8000);
   try {
     const manager = await ctx.newPage();
     await manager.goto('chrome://extensions');
@@ -102,6 +104,31 @@ const html = `<!doctype html><html lang="es"><head><title>Guía de rehabilitaci�
     assert.match(siteText, /título repetido: 2/);
     await shot('sitio');
 
+    // Citas: respuesta simulada; no prueba la página real de ChatGPT.
+    await ctx.route('https://chatgpt.com/**', (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<main>
+      <div data-message-author-role="user">¿Cómo aíslo un piso? <a href="https://no-cuenta.es">x</a></div>
+      <p>Según <a href="https://www.idae.es/guia?utm_source=chatgpt.com">IDAE</a> y <a href="https://blog.miweb.es/aislar">Mi Estudio</a>.</p>
+      <a href="https://openai.com/policies">Condiciones</a></main>` }));
+    await (await ctx.newPage()).goto('https://chatgpt.com/c/1');
+    const ai = await open('https://chatgpt.com');
+    await ai.waitForSelector('text=¿Cuál es tu web?');
+    await ai.fill('.two label:nth-child(1) input', 'https://www.miweb.es/');
+    await ai.fill('.two label:nth-child(2) input', 'Mi estudio');
+    await ai.waitForSelector('text=puesto 2 de 2');
+    assert.doesNotMatch(await ai.innerText('#p-chat'), /no-cuenta|openai/);
+    if (shots) await ai.screenshot({ path: path.join(shots, 'citas-chat.png') });
+    // Se guarda a nombre de la web local para verla después en su pestaña.
+    await ai.fill('.two label:nth-child(1) input', '127.0.0.1');
+    await ai.waitForSelector('text=Esta vez no te citan');
+    await ai.click('text=Guardar resultado');
+    await ai.waitForSelector('text="Guardado"');
+
+    await p.click('#t-home');
+    await p.click('text=Seguir esta página');
+    await p.waitForSelector('text=Nada arreglado todavía');
+    fixedPage = true;
+    await page.reload();
+
     const rivalUrl = site.replace('/guia', '/rival');
     await (await ctx.newPage()).goto(rivalUrl);
     const rival = await open(rivalUrl);
@@ -109,6 +136,18 @@ const html = `<!doctype html><html lang="es"><head><title>Guía de rehabilitaci�
     await rival.click('text=Guardar esta página');
     await rival.waitForSelector('text=Esta página está guardada');
     const again = await open(site);
+    await again.waitForSelector('text=Arreglado: Falta la descripción para Google');
+    await again.locator('#follow').scrollIntoViewIfNeeded();
+    if (shots) await again.screenshot({ path: path.join(shots, 'seguimiento.png') });
+    await again.click('#t-ia');
+    assert.match(await again.innerText('#p-ia'), /Te citan 0 de 1 vez[\s\S]*¿Cómo aíslo un piso\?[\s\S]*idae\.es/);
+    await again.click('text=Entrar en mis cuentas de IA');
+    assert.equal(await again.getAttribute('#p-ia a:has-text("Abrir Claude")', 'href'), 'https://claude.ai/new');
+    if (shots) await again.screenshot({ path: path.join(shots, 'cuentas.png') });
+    await again.click('text=Entrar en mis cuentas de IA');
+    await again.click('#p-ia >> text="Perplexity"');
+    await again.waitForSelector('text=Escribe antes la pregunta');
+    if (shots) await again.screenshot({ path: path.join(shots, 'citas.png') });
     await again.click('#t-vs');
     assert.match(await again.innerText('#p-vs'), /\/rival[\s\S]*Texto sin JavaScript\s+\d+ %\s+100 %[\s\S]*Precios 2026/);
     if (shots) await again.screenshot({ path: path.join(shots, 'comparar.png') });
@@ -120,7 +159,7 @@ const html = `<!doctype html><html lang="es"><head><title>Guía de rehabilitaci�
     await report.setInputFiles('#logo', path.join(root, 'icons/128.png'));
     await report.waitForSelector('.who img');
     const text = await report.innerText('#report');
-    for (const re of [/Para Cliente de prueba/, /Qué mejorar/, /El resto del sitio/, /Frente a otra página/, /Lo que ya está bien/]) assert.match(text, re);
+    for (const re of [/Para Cliente de prueba/, /Qué mejorar/, /Qué ha cambiado/, /Citada en 0 de 1 comprobación/, /El resto del sitio/, /Frente a otra página/, /Lo que ya está bien/]) assert.match(text, re);
     await report.click('#copy');
     await report.waitForSelector('text=Informe copiado');
     assert.match(await report.evaluate(() => navigator.clipboard.readText()), /## El resto del sitio[\s\S]*## Comparación/);
@@ -129,8 +168,9 @@ const html = `<!doctype html><html lang="es"><head><title>Guía de rehabilitaci�
       await report.pdf({ path: path.join(shots, 'informe.pdf'), preferCSSPageSize: true, format: 'A4' });
     }
     await report.reload();
+    await report.waitForSelector('#report h1');
     assert.equal(await report.inputValue('#brand'), 'Estudio <Demo>');
-    await again.click('text=Borrar');
+    await again.click('#p-vs >> text="Borrar"');
     await again.waitForSelector('text=Guardar esta página');
 
     const bad = await open('chrome:');
