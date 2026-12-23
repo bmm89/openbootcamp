@@ -100,5 +100,5 @@ export function analyzeSite(pages, source) {
   add('warn', 'oficial', 'Páginas con la descripción repetida', 'Escribe una para cada página, al menos en las importantes.', repeated('description'));
   add('warn', 'practica', 'Páginas sin titular principal (H1)', 'Un H1 claro ayuda a entender de qué trata cada una.', live.filter((p) => !p.h1));
   add('unknown', 'oficial', 'Páginas que no se pudieron leer', 'La web rechazó la visita, tardó demasiado o redirige a otro dominio.', unread);
-  return { checked: pages.length, broken: broken.length, read: read.length, source, issues };
+  return { checked: pages.length, broken: broken.length, pages: live.map((p) => ({ url: p.url, title: p.title })), read: read.length, source, issues };
 }

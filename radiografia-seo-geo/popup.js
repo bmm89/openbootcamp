@@ -2,6 +2,7 @@ import { analyze, compare, verdict, LEVELS, BASES } from './src/analyze.js';
 import { discoverInPage, inspectInPage, pickPages, analyzeSite, MAX_PAGES } from './src/site.js';
 import { el, link, shortUrl } from './src/dom.js';
 import { ENGINES, engineOf, collectInPage, citedSites, mentions, citationStats, hostOf, related } from './src/citas.js';
+import { TASKS } from './src/tareas.js';
 import { pageKey, snapshot, progress, progressText } from './src/progress.js';
 
 const $ = (id) => document.getElementById(id);
@@ -63,14 +64,20 @@ const fold = (label, ...children) => el('details', 'more', el('summary', '', lab
 
 function home(r, tabId) {
   const first = r.todo.slice(0, 3);
+  const next = el('div', 'next',
+    el('h2', '', r.todo.length ? 'Y lo que más se nota: el contenido' : 'Lo técnico está bien. Ahora, el contenido'),
+    el('p', '', 'Descubre qué preguntas de tus clientes deja sin responder y consigue el texto para cubrirlas.'),
+    button('Mejorar esta página', () => select($('t-better'), true)));
   const follow = el('div', 'follow');
   follow.id = 'follow';
   const all = button(`Ver los ${r.todo.length} avisos`, () => select($('t-all'), true));
   all.classList.add('plain');
   return [
     el('ul', 'answers', ...r.answers.map((a) => el('li', '', el('h3', '', a.q), el('p', '', a.text), el('span', `chip ${a.level}`, a.chip)))),
+    ...(first.length ? [] : [next]),
     ...(first.length ? [el('h2', '', 'Empieza por aquí'), ...first.map((c) => check(c, tabId))] : []),
     ...(r.todo.length > first.length ? [all] : []),
+    ...(first.length ? [next] : []),
     follow,
   ];
 }
@@ -179,7 +186,7 @@ function sitePanel(r, tabId, site) {
 
 function versus(r, saved, refresh) {
   const save = (label) => button(label, async () => {
-    await store.set({ url: r.url, metrics: r.metrics });
+    await store.set({ url: r.url, metrics: r.metrics, content: r.content });
     await refresh();
   });
   if (!saved) return [
@@ -242,6 +249,53 @@ function field(label, tag, value) {
   const input = el(tag);
   input.value = value;
   return [el('label', 'field', label, input), input];
+}
+
+// Encargos para la IA de cada persona. No se envía nada: se copia y se pega.
+async function betterPanel(r) {
+  const host = hostOf(r.url);
+  const key = `contexto-${host}`;
+  const got = await chrome.storage.local.get([key, 'ia']);
+  const [ctxLabel, context] = field('¿Qué ofreces, a quién y qué quieres que haga? (muy recomendable)', 'textarea', got[key] || '');
+  context.rows = 2;
+  context.maxLength = 800;
+  context.placeholder = 'Por ejemplo: reformas integrales en Madrid, para dueños de pisos antiguos. Quiero que pidan una visita.';
+  context.onchange = () => chrome.storage.local.set({ [key]: context.value.trim() });
+  const [iaLabel, ia] = field('Tu IA', 'select', '');
+  ia.append(...ENGINES.map((e) => { const o = el('option', '', e.name); o.value = e.id; return o; }));
+  ia.value = ENGINES.some((e) => e.id === got.ia) ? got.ia : ENGINES[0].id;
+  ia.onchange = () => chrome.storage.local.set({ ia: ia.value });
+
+  const tasks = el('div');
+  const draw = async () => {
+    const have = { r, saved: await store.get(), site: await siteStore.get(r.url) };
+    if (have.saved && (have.saved.url === r.url || !have.saved.content)) have.saved = undefined;
+    tasks.replaceChildren(...TASKS.map((t) => {
+      const ready = !t.needs || have[t.needs];
+      const msg = el('p', 'done');
+      msg.setAttribute('role', 'status');
+      msg.hidden = true;
+      const go = button(t.button, async () => {
+        const engine = ENGINES.find((e) => e.id === ia.value);
+        await chrome.storage.local.set({ [key]: context.value.trim(), ia: ia.value });
+        msg.hidden = false;
+        try { await navigator.clipboard.writeText(t.prompt({ ...have, context: context.value.trim() })); } catch { msg.textContent = 'No se pudo copiar. Inténtalo otra vez.'; return; }
+        msg.textContent = `Copiado. Pégalo en ${engine.name} con Ctrl+V (o Cmd+V).`;
+        await chrome.tabs.create({ url: engine.open });
+      });
+      const box = el('div', 'task', el('h3', '', t.title), el('p', '', ready ? t.detail : `${t.detail} ${t.missing}`),
+        ready ? go : button(t.needs === 'site' ? 'Ir a Sitio' : 'Ir a Comparar', () => select($(t.needs === 'site' ? 't-site' : 't-vs'), true)), msg);
+      if (!ready) box.querySelector('.btn').classList.add('plain');
+      return box;
+    }));
+  };
+  await draw();
+  $('t-better').addEventListener('click', draw);
+  $('p-better').replaceChildren(
+    el('h2', '', 'Mejórala con tu IA'),
+    el('p', '', 'Elige qué quieres conseguir. Se copia un encargo con el texto de esta página y se abre tu IA: solo tienes que pegarlo.'),
+    ctxLabel, iaLabel, tasks,
+    el('p', 'note', 'Al pegarlo, el texto de la página llega al servicio que elijas. No lo uses con páginas privadas o con datos de clientes. Revisa siempre la respuesta antes de publicarla.'));
 }
 
 async function citasPanel(r) {
@@ -405,9 +459,10 @@ async function run() {
     el('h2', '', 'Para Google y otros buscadores (SEO)'), ...checks(r.seo, tabId),
     el('h2', '', 'Para las respuestas con IA (GEO)'), ...checks(r.geo, tabId),
     fold('Ver quién puede entrar', botTable(r.bots), el('p', 'note', 'Según robots.txt. Los que entran a petición de un usuario pueden no seguirlo.')));
-  $('p-view').append(...preview(r.preview), el('h2', '', 'El esqueleto de la página'), spine(r.headings));
+  $('p-all').append(fold('Ver cómo aparece en Google y en redes', ...preview(r.preview)), fold('Ver el esqueleto de titulares', spine(r.headings)));
   sitePanel(r, tabId, await siteStore.get(r.url));
   await followPanel(r);
+  await betterPanel(r);
   await citasPanel(r);
   let saved;
   const refresh = async () => {

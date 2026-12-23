@@ -13,6 +13,7 @@ Extensión de Chrome que revisa el SEO de la página abierta y si los buscadores
 
 ## Qué más hace
 
+- **Mejorar:** prepara encargos para tu propia IA con el texto real de la página: qué le falta, títulos, cómo hacerla más citable, comparación con un competidor, plan de contenidos y correo para el cliente. Se copian al portapapeles; la extensión no envía nada.
 - **Código para arreglarlo:** muchos avisos incluyen un borrador para copiar, hecho con los datos de la página. Revísalo antes de publicarlo.
 - **Sitio:** revisa hasta 25 páginas de la misma web, elegidas del sitemap o de los enlaces, de cuatro en cuatro y respetando `robots.txt`.
 - **Citas:** copia una pregunta y abre ChatGPT, Perplexity, Claude, Gemini o Copilot con tu propia sesión. Al pulsar el icono sobre la respuesta, dice si te enlazan, en qué puesto y a quién más. Cuenta «2 de 5 veces» porque las fuentes cambian entre repeticiones ([Sielinski, 2026](https://arxiv.org/abs/2603.08924)).
@@ -25,7 +26,7 @@ En la pestaña **Comparar**, guarda una página, abre la otra y vuelve a pulsar 
 
 ## Privacidad
 
-Solo actúa al pulsar el icono. Vuelve a pedir la página sin cookies y lee `robots.txt` y `llms.txt` de esa misma web; la vista previa carga su imagen para redes. No envía datos a terceros. Si guardas una página para compararla, se queda en la memoria de Chrome y se borra al cerrarlo, igual que los informes. En tu navegador sí se conservan tu nombre, logo y color, las páginas que sigues y las comprobaciones de citas que guardes (pregunta, webs citadas y si aparece tu marca, no la conversación). La extensión no ve tus contraseñas. Al revisar el sitio se piden más páginas de esa misma web.
+Solo actúa al pulsar el icono. Vuelve a pedir la página sin cookies y lee `robots.txt` y `llms.txt` de esa misma web; la vista previa carga su imagen para redes. No envía datos a terceros. Si guardas una página para compararla, se queda en la memoria de Chrome y se borra al cerrarlo, igual que los informes. En tu navegador sí se conservan tu nombre, logo y color, las páginas que sigues, el contexto que escribas de cada negocio y las comprobaciones de citas que guardes (pregunta, webs citadas y si aparece tu marca, no la conversación). La extensión no ve tus contraseñas. Al revisar el sitio se piden más páginas de esa misma web.
 
 ## Qué no puede saber
 

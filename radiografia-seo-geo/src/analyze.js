@@ -153,7 +153,7 @@ export function analyze(d) {
   else add(seo, 'ok', 'practica', 'Un único H1', h1[0].text || '(sin texto)');
   const jumps = d.headings.filter((h, i) => i && h.level > d.headings[i - 1].level + 1).length;
   if (jumps) add(seo, 'info', 'practica', `${plural(jumps, 'salto', 'saltos')} de nivel en los encabezados`,
-    'Afecta sobre todo a quien navega con lector de pantalla. Míralo en Estructura.');
+    'Afecta sobre todo a quien navega con lector de pantalla. Míralo en el esqueleto de titulares.');
 
   const { total, noAlt } = d.images;
   if (noAlt.length) add(seo, 'warn', 'oficial', `${noAlt.length} de ${plural(total, 'imagen', 'imágenes')} sin texto alternativo`,
@@ -278,7 +278,7 @@ export function analyze(d) {
   ];
   const todo = [...seo, ...geo].filter((c) => c.level === 'fail' || c.level === 'warn')
     .sort((a, b) => order[a.level] - order[b.level]);
-  return { url: d.url, answers, todo, seo: sort(seo), geo: sort(geo), bots, metrics, headings: d.headings,
+  return { url: d.url, links: d.links || [], content: d.content || d.mainText.slice(0, 40_000), answers, todo, seo: sort(seo), geo: sort(geo), bots, metrics, headings: d.headings,
     preview: { title, description: desc, og: d.og, host: url.hostname, path: url.pathname } };
 }
 

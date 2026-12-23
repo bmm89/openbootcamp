@@ -15,6 +15,25 @@
   }
   const mainOf = (doc) => doc.querySelector('main, [role="main"]') || doc.querySelector('article') || doc.body;
 
+  // Texto con titulares y listas marcados, para que una IA entienda la estructura.
+  function structured(root) {
+    if (!root) return '';
+    const BLOCKS = 'h1,h2,h3,h4,h5,h6,p,li,td,th,dt,dd,blockquote,figcaption,pre';
+    const out = [];
+    for (const n of root.querySelectorAll(BLOCKS)) {
+      // Los contenedores se saltan: ya saldrá cada bloque de dentro.
+      if (n.querySelector(BLOCKS) || n.closest('nav,script,style,noscript,template')) continue;
+      const t = textOf(n);
+      if (!t) continue;
+      const line = (/^H\d$/.test(n.tagName) ? `\n${'#'.repeat(+n.tagName[1])} ` : n.closest('li') ? '- ' : '') + t;
+      if (line !== out.at(-1)) out.push(line);
+    }
+    const text = out.join('\n').trim();
+    // Webs hechas solo con <div>: mejor el texto corrido que casi nada.
+    const flat = textOf(root);
+    return text.length < flat.length * 0.5 ? flat : text;
+  }
+
   async function get(url, accept = '*/*') {
     try {
       // Sin cookies: así se ve lo mismo que vería un rastreador anónimo.
@@ -87,6 +106,10 @@
     dateMark: !!document.querySelector('time[datetime],[itemprop="datePublished"],[itemprop="dateModified"]')
       || !!meta('article:published_time') || !!meta('article:modified_time'),
     firstParagraph: ([...(main?.querySelectorAll('p') || [])].map(textOf).find((t) => t.length >= 60) || '').slice(0, 600),
+    // Un dato puede estar a un clic: con los enlaces, la IA no lo da por ausente.
+    links: [...new Map([...document.querySelectorAll('a[href]')].filter((a) => /^https?:/.test(a.protocol) && textOf(a))
+      .map((a) => [a.href.split('#')[0], `- ${textOf(a).slice(0, 80)} | ${a.href.split('#')[0]}`])).values()].slice(0, 60),
+    content: structured(main).slice(0, 40_000),
     mainText: textOf(main).slice(0, 500_000),
     quoteElements: main ? main.querySelectorAll('blockquote,q').length : 0,
     externalLinks: main ? new Set([...main.querySelectorAll('a[href]')].filter(isExternal).map((a) => a.href)).size : 0,
