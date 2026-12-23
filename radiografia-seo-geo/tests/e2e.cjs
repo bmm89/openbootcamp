@@ -153,6 +153,7 @@ let fixedPage = false;
     if (shots) await again.screenshot({ path: path.join(shots, 'comparar.png') });
     const [report] = await Promise.all([ctx.waitForEvent('page'), again.click('#report')]);
     await report.setViewportSize({ width: 900, height: 1200 });
+    await report.waitForSelector('text=Informe elaborado por Berta Mallenco');
     await report.fill('#brand', 'Estudio <Demo>');
     await report.fill('#client', 'Cliente de prueba');
     await report.fill('#note', 'Primera revisión. Empezaría por las dos primeras mejoras.');

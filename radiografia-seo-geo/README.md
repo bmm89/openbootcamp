@@ -1,5 +1,7 @@
 # Radiografía SEO + GEO
 
+Creada por **Berta Mallenco**.
+
 Extensión de Chrome que revisa el SEO de la página abierta y si los buscadores con IA (ChatGPT, Claude, Perplexity, Google) pueden leerla y citarla. Al abrirla responde tres preguntas (si Google puede encontrarla, si las IA pueden leerla y si se ve bien al compartirla) y dice por dónde empezar. No da una nota global: cada aviso indica si se apoya en documentación, en un estudio o en una convención del sector.
 
 ## Instalar

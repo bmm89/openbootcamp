@@ -6,6 +6,8 @@ const $ = (id) => document.getElementById(id);
 const key = `report-${new URLSearchParams(location.search).get('id')}`;
 const data = (await chrome.storage.session.get(key))[key];
 const settings = (await chrome.storage.local.get('brand')).brand || {};
+// Firma por defecto; si se borra el campo, el informe sale sin firma.
+settings.name ??= 'Berta Mallenco';
 
 function item(c, extra = []) {
   return el('li', '', el('span', `level ${c.level}`, LEVELS[c.level]),
@@ -79,6 +81,7 @@ function render() {
     el('h2', '', 'Cómo leer este informe'),
     el('p', 'note', 'Es una revisión técnica automática hecha en la fecha indicada. No mide posiciones ni tráfico y no garantiza resultados. «Documentación» remite a lo que publican los buscadores o a un estándar; «Estudio», a mediciones publicadas; «Convención», a una práctica habitual sin prueba firme.'),
     el('p', 'note', 'Estudios: Aggarwal et al., GEO: Generative Engine Optimization, KDD 2024 (arXiv 2311.09735). Vercel y MERJ, The rise of the AI crawler, 2024.'),
+    ...(settings.name ? [el('p', 'sign', 'Informe elaborado por ', el('strong', '', settings.name))] : []),
   );
 }
 

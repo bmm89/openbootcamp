@@ -55,6 +55,8 @@ td, thead th + th { text-align: right; width: 130px; font-variant-numeric: tabul
 td.win { font-weight: 750; color: #17603d; }
 .note { margin-top: 8px; max-width: 75ch; overflow-wrap: anywhere; }
 
+.sign { margin-top: 32px; padding-top: 14px; border-top: 1px solid var(--line); break-inside: avoid; }
+
 @media (max-width: 720px) {
   #tools { grid-template-columns: 1fr 1fr; } #report { padding: 24px 20px; }
   .answers { grid-template-columns: 1fr; } .answers li { border: 0; padding-left: 0; } .answers h3 { min-height: 0; } .good { columns: 1; }
