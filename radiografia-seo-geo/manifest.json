@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Radiografía SEO + GEO",
+  "version": "0.1.0",
+  "description": "Revisa el SEO de una página y si los buscadores con IA pueden leerla y citarla. Cada consejo indica en qué evidencia se apoya.",
+  "minimum_chrome_version": "116",
+  "permissions": ["activeTab", "scripting"],
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": {
+    "default_title": "Radiografía SEO + GEO",
+    "default_popup": "popup.html",
+    "default_icon": { "16": "icons/16.png", "48": "icons/48.png" }
+  }
+}

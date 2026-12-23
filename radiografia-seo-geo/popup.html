@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Radiografía SEO + GEO</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <div class="top">
+      <h1>Radiografía <span>SEO + GEO</span></h1>
+      <button id="copy" type="button" hidden>Copiar informe</button>
+    </div>
+    <p id="url"></p>
+    <p id="summary" role="status">Leyendo la página…</p>
+  </header>
+  <div role="tablist" aria-label="Secciones" hidden>
+    <button role="tab" id="t-seo" aria-controls="p-seo" aria-selected="true">SEO</button>
+    <button role="tab" id="t-geo" aria-controls="p-geo" aria-selected="false" tabindex="-1">GEO</button>
+    <button role="tab" id="t-tree" aria-controls="p-tree" aria-selected="false" tabindex="-1">Estructura</button>
+    <button role="tab" id="t-view" aria-controls="p-view" aria-selected="false" tabindex="-1">Vista previa</button>
+  </div>
+  <main>
+    <section role="tabpanel" id="p-seo" aria-labelledby="t-seo" tabindex="0" hidden></section>
+    <section role="tabpanel" id="p-geo" aria-labelledby="t-geo" tabindex="0" hidden></section>
+    <section role="tabpanel" id="p-tree" aria-labelledby="t-tree" tabindex="0" hidden></section>
+    <section role="tabpanel" id="p-view" aria-labelledby="t-view" tabindex="0" hidden></section>
+  </main>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
