@@ -10,6 +10,10 @@ INSTALARLA (en un ordenador, con Chrome)
 
 USARLA
 Abre una web y pulsa el icono. Para mirar otra, vuelve a pulsarlo en ella.
+Resumen: qué arreglar primero. Mejorar: textos y correo para el cliente. Sitio: varias páginas a la vez.
+Si usas tu IA, Chrome te pedirá permiso la primera vez para escribir en ella. Tú decides si envías el texto.
 
 PRIVACIDAD
-Solo mira la página cuando pulsas el icono. No guarda nada ni envía datos a su autora.
+Solo mira la página cuando pulsas el icono y no envía datos a su autora.
+En tu navegador guarda la IA que eliges y el contexto que escribes de cada web.
+Si usas una IA, el servicio que elijas recibe el texto que se escribe en ella.

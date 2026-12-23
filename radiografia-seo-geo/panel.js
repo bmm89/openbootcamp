@@ -6,9 +6,11 @@ import { TASKS, polishEmail, askQuestions } from './src/tareas.js';
 import { sendTo } from './src/enviar.js';
 import { emailDraft } from './src/correo.js';
 import { FIRMA } from './src/firma.js';
+import { COMPARTIR } from './src/edicion.js';
 import { pageKey, snapshot, progress, progressText } from './src/progress.js';
 
 const $ = (id) => document.getElementById(id);
+if (COMPARTIR) for (const id of ['all', 'ia', 'vs']) { $(`t-${id}`).remove(); $(`p-${id}`).remove(); }
 function button(label, onclick) {
   const b = el('button', 'btn', label);
   b.type = 'button';
@@ -79,9 +81,9 @@ function home(r, tabId) {
     el('ul', 'answers', ...r.answers.map((a) => el('li', '', el('h3', '', a.q), el('p', '', a.text), el('span', `chip ${a.level}`, a.chip)))),
     ...(first.length ? [] : [next]),
     ...(first.length ? [el('h2', '', 'Empieza por aquí'), ...first.map((c) => check(c, tabId))] : []),
-    ...(r.todo.length > first.length ? [all] : []),
+    ...(r.todo.length > first.length ? [COMPARTIR ? fold(r.todo.length === 4 ? 'Ver otro detalle' : `Ver otros ${r.todo.length - 3} detalles`, ...r.todo.slice(3).map((c) => check(c, tabId))) : all] : []),
     ...(first.length ? [next] : []),
-    follow,
+    ...(COMPARTIR ? [] : [follow]),
   ];
 }
 
@@ -326,7 +328,7 @@ async function betterPanel(r) {
   const write = button('Redactar el correo', async () => { write.after(await mailBox(r, engine, about)); write.remove(); });
   mail.append(write);
 
-  const cards = TASKS.map((t) => {
+  const cards = TASKS.filter((t) => !COMPARTIR || ['falta', 'titulos'].includes(t.id)).map((t) => {
     const card = el('div', 'task');
     const [node, say] = status();
     const go = sender(t.button, async () => {
@@ -542,7 +544,9 @@ async function run(target) {
     const [{ result: address }] = await chrome.scripting.executeScript({ target: { tabId }, func: () => location.href });
     const engine = engineOf(address);
     if (engine) {
-      if (mine === turn) await chat(engine, tabId);
+      if (mine !== turn) return;
+      if (COMPARTIR) return stop('Esto es una IA', 'Ve a la web que quieras mirar y pulsa el icono de la extensión.');
+      await chat(engine, tabId);
       $('again').hidden = false;
       return;
     }
@@ -559,28 +563,28 @@ async function run(target) {
   $('url').title = r.url;
   [$('verdict').textContent, $('lead').textContent] = verdict(r);
   $('p-home').replaceChildren(...home(r, tabId));
-  $('p-all').replaceChildren(
+  if (!COMPARTIR) $('p-all').replaceChildren(
     el('h2', '', 'Para Google y otros buscadores (SEO)'), ...checks(r.seo, tabId),
     el('h2', '', 'Para las respuestas con IA (GEO)'), ...checks(r.geo, tabId),
     fold('Ver quién puede entrar', botTable(r.bots), el('p', 'note', 'Según robots.txt. Los que entran a petición de un usuario pueden no seguirlo.')));
-  $('p-all').append(fold('Ver cómo aparece en Google y en redes', ...preview(r.preview)), fold('Ver el esqueleto de titulares', spine(r.headings)));
+  if (!COMPARTIR) $('p-all').append(fold('Ver cómo aparece en Google y en redes', ...preview(r.preview)), fold('Ver el esqueleto de titulares', spine(r.headings)));
   sitePanel(r, tabId, await siteStore.get(r.url));
-  await followPanel(r);
+  if (!COMPARTIR) await followPanel(r);
   await betterPanel(r);
-  await citasPanel(r);
+  if (!COMPARTIR) await citasPanel(r);
   let saved;
   const refresh = async () => {
     saved = await store.get();
     $('p-vs').replaceChildren(...versus(r, saved, refresh));
   };
-  await refresh();
+  if (!COMPARTIR) await refresh();
   if (mine !== turn) return;
   document.querySelector('[role=tablist]').hidden = false;
   document.querySelector('main').hidden = false;
   $('again').hidden = false;
   select(tabs[0]);
 
-  $('report').hidden = false;
+  $('report').hidden = COMPARTIR;
   $('report').onclick = async () => {
     // Cada informe lleva su clave: así se pueden tener varios abiertos.
     const id = Date.now();

@@ -20,9 +20,9 @@ Extensión de Chrome que revisa el SEO de la página abierta y si los buscadores
 - **Seguir esta página:** guarda cómo está hoy y enseña después qué se ha arreglado.
 - **Crear informe:** abre un informe con tu logo, color y comentario para guardarlo como PDF.
 
-## Versión sencilla
+## Versión para compartir
 
-En `sencilla/` está la versión de una sola pantalla, pensada para compartir: tres respuestas, qué arreglar primero y un botón para copiar el resumen. Usa las mismas reglas de `src/`, no guarda nada y no se conecta con ninguna IA. No se instala desde esa carpeta: hay que empaquetarla con los archivos comunes.
+Es la misma extensión con `COMPARTIR = true` en `src/edicion.js`: solo **Resumen**, **Mejorar** (correo, qué le falta y títulos) y **Sitio**. No lleva citas, comparación, seguimiento ni informes.
 
 ## Comparar dos páginas
 
