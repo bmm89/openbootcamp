@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseRobots, isAllowed, matches } from '../src/robots.js';
-import { analyze, coverage, readJsonLd, countQuotes, countFigures, toMarkdown } from '../src/analyze.js';
+import { analyze, coverage, readJsonLd, countQuotes, countFigures, compare, toMarkdown } from '../src/analyze.js';
 
 test('robots: grupo propio frente a comodín, y agentes agrupados', () => {
   const g = parseRobots('User-agent: *\nDisallow: /\n\nUser-agent: GPTBot\nUser-agent: OAI-SearchBot\nAllow: /');
@@ -73,7 +73,39 @@ test('lo que no se pudo leer no se da por bueno', () => {
 test('bloquear solo el entrenamiento no es un fallo', () => {
   const r = analyze(base({ robots: { status: 200, text: 'User-agent: GPTBot\nDisallow: /' } }));
   assert.equal(find(r, /entrenar/).level, 'info');
-  assert.equal(find(r, /bloquea/), undefined);
+  assert.equal(find(r, /No deja entrar/), undefined);
+});
+test('citas y cifras solo se exigen a artículos', () => {
+  const mainText = Array.from({ length: 400 }, (_, i) => 'p' + i).join(' ');
+  const og = { title: 'a', description: 'b', image: 'c', siteName: '', type: 'article' };
+  assert.equal(find(analyze(base({ mainText, rawText: mainText })), /Fuentes, cifras/).level, 'info');
+  assert.equal(find(analyze(base({ mainText, rawText: mainText, og })), /le faltan fuentes enlazadas, cifras y citas/).level, 'warn');
+  assert.equal(find(analyze(base({ mainText: mainText + ' 5 %', rawText: mainText, og, quoteElements: 1, externalLinks: 2 })), /respalda/).level, 'ok');
+});
+test('un error 404 anónimo no se da por indexable', () => {
+  const r = analyze(base({ page: { status: 404, xRobots: '' }, rawText: null }));
+  assert.equal(find(r, /Se puede encontrar/), undefined);
+  assert.equal(find(r, /Indexación sin comprobar/).level, 'unknown');
+});
+test('las tres respuestas del resumen', () => {
+  const chips = (o) => analyze(base(o)).answers.map((a) => a.chip);
+  assert.deepEqual(chips(), ['Sí', 'Sí', 'Sí']);
+  assert.deepEqual(chips({ page: null, robots: null, rawText: null }), ['No se sabe', 'No se sabe', 'Sí']);
+  assert.deepEqual(chips({ robots: { status: 200, text: 'User-agent: *\nDisallow: /' } }), ['No', 'No', 'Sí']);
+  assert.deepEqual(chips({ robots: { status: 200, text: 'User-agent: PerplexityBot\nDisallow: /' }, robotsMeta: 'noindex' }), ['No', 'No todos', 'Sí']);
+  assert.equal(chips({ rawText: 'Cargando' })[1], 'Casi nada');
+});
+test('título que solo existe con JavaScript', () => {
+  assert.equal(find(analyze(base({ rawMeta: { title: false, description: true } })), /no aparece el título$/).level, 'warn');
+});
+test('comparación: gana el mejor valor y lo desconocido no compite', () => {
+  const a = analyze(base()).metrics;
+  const rows = compare({ ...a, js: null }, { ...a, noAlt: 3, words: 9999 });
+  const row = (l) => rows.find((x) => x.label === l);
+  assert.equal(row('Imágenes sin alt').win, 'a');
+  assert.equal(row('Palabras').win, null);
+  assert.deepEqual([row('Texto sin JavaScript').a, row('Texto sin JavaScript').win], ['Sin comprobar', null]);
+  assert.match(toMarkdown(analyze(base()), { url: 'https://b.es/', metrics: a }), /## Comparación[\s\S]+b\.es/);
 });
 test('el informe incluye las dos secciones', () => {
   assert.match(toMarkdown(analyze(base())), /## SEO[\s\S]+## GEO[\s\S]+GPTBot/);

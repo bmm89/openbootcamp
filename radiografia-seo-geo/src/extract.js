@@ -15,10 +15,10 @@
   }
   const mainOf = (doc) => doc.querySelector('main, [role="main"]') || doc.querySelector('article') || doc.body;
 
-  async function get(url) {
+  async function get(url, accept = '*/*') {
     try {
       // Sin cookies: así se ve lo mismo que vería un rastreador anónimo.
-      const r = await fetch(url, { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(8000) });
+      const r = await fetch(url, { headers: { accept }, credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(8000) });
       return {
         status: r.status,
         type: r.headers.get('content-type') || '',
@@ -38,7 +38,7 @@
   };
 
   const [page, robots, llms] = await Promise.all([
-    get(location.href.split('#')[0]),
+    get(location.href.split('#')[0], 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8'),
     get(new URL('/robots.txt', location.origin).href),
     get(new URL('/llms.txt', location.origin).href),
   ]);
@@ -52,9 +52,14 @@
     } catch { return false; }
   };
 
-  let rawText = null;
+  let rawText = null, rawMeta = null;
   if (page && page.status < 400 && /html/i.test(page.type)) {
-    rawText = textOf(new DOMParser().parseFromString(page.text, 'text/html').body);
+    const raw = new DOMParser().parseFromString(page.text, 'text/html');
+    rawText = textOf(raw.body);
+    rawMeta = {
+      title: !!clean(raw.querySelector('title')?.textContent),
+      description: !!clean(raw.querySelector('meta[name="description" i]')?.content),
+    };
   }
 
   return {
@@ -69,7 +74,7 @@
     canonicals: all('link[rel~="canonical" i]').map((l) => l.href),
     og: {
       title: meta('og:title'), description: meta('og:description'),
-      image: meta('og:image'), siteName: meta('og:site_name'),
+      image: meta('og:image'), type: meta('og:type').toLowerCase(), siteName: meta('og:site_name'),
     },
     headings: all('h1,h2,h3,h4,h5,h6').map((h) => ({ level: +h.tagName[1], text: textOf(h).slice(0, 160) })),
     images: {
@@ -85,6 +90,7 @@
     quoteElements: main ? main.querySelectorAll('blockquote,q').length : 0,
     externalLinks: main ? new Set([...main.querySelectorAll('a[href]')].filter(isExternal).map((a) => a.href)).size : 0,
     rawText: rawText === null ? null : rawText.slice(0, 1_000_000),
+    rawMeta,
     page: page && { status: page.status, xRobots: page.xRobots },
     robots: robots && { status: robots.status, text: robots.text.slice(0, 512_000) },
     llms: llms && { found: llms.status === 200 && !/html/i.test(llms.type) },

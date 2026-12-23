@@ -1,6 +1,6 @@
 # Radiografía SEO + GEO
 
-Extensión de Chrome que revisa el SEO de la página abierta y si los buscadores con IA (ChatGPT, Claude, Perplexity, Google) pueden leerla y citarla. No da una nota global: cada aviso indica si se apoya en documentación, en un estudio o en una convención del sector.
+Extensión de Chrome que revisa el SEO de la página abierta y si los buscadores con IA (ChatGPT, Claude, Perplexity, Google) pueden leerla y citarla. Al abrirla responde tres preguntas (si Google puede encontrarla, si las IA pueden leerla y si se ve bien al compartirla) y dice por dónde empezar. No da una nota global: cada aviso indica si se apoya en documentación, en un estudio o en una convención del sector.
 
 ## Instalar
 
@@ -9,9 +9,13 @@ Extensión de Chrome que revisa el SEO de la página abierta y si los buscadores
 3. Pulsa **Cargar descomprimida** (o **Cargar extensión sin empaquetar**) y elige la carpeta `radiografia-seo-geo`.
 4. Abre una web y pulsa el icono de la extensión.
 
+## Comparar dos páginas
+
+En la pestaña **Comparar**, guarda una página, abre la otra y vuelve a pulsar el icono. **Copiar informe** incluye la comparación.
+
 ## Privacidad
 
-Solo actúa al pulsar el icono. Vuelve a pedir la página sin cookies y lee `robots.txt` y `llms.txt` de esa misma web; la vista previa carga su imagen para redes. No guarda ni envía datos a terceros.
+Solo actúa al pulsar el icono. Vuelve a pedir la página sin cookies y lee `robots.txt` y `llms.txt` de esa misma web; la vista previa carga su imagen para redes. No envía datos a terceros. Si guardas una página para compararla, se queda en la memoria de Chrome y se borra al cerrarlo.
 
 ## Qué no puede saber
 
@@ -30,3 +34,5 @@ Solo actúa al pulsar el icono. Vuelve a pedir la página sin cookies y lee `rob
 ## Desarrollo
 
 `npm test` prueba las reglas. `npm run test:e2e` abre la extensión en Chromium (necesita Playwright).
+
+Tipografía: [Figtree](https://github.com/erikdkennedy/figtree), licencia SIL OFL 1.1 (`fonts/LICENSE`).

@@ -17,6 +17,7 @@ const html = `<!doctype html><html lang="es"><head><title>Guía de rehabilitaci�
 (async () => {
   const server = http.createServer((q, r) => {
     if (q.url === '/robots.txt') return r.end('User-agent: OAI-SearchBot\nDisallow: /\n\nUser-agent: GPTBot\nDisallow: /');
+    if (q.url === '/rival') { r.setHeader('content-type', 'text/html'); return r.end('<!doctype html><title>Rival</title><main><h1>Rival</h1><h2>Precios 2026</h2><p>Texto de la competencia con varias palabras.</p></main>'); }
     if (q.url !== '/guia') { r.statusCode = 404; return r.end('no'); }
     r.setHeader('content-type', 'text/html; charset=utf-8');
     // Una CSP estricta no debe impedir el análisis.
@@ -28,13 +29,13 @@ const html = `<!doctype html><html lang="es"><head><title>Guía de rehabilitaci�
 
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'radiografia-'));
   const ext = path.join(tmp, 'ext');
-  for (const f of ['manifest.json', 'popup.html', 'popup.css', 'popup.js', 'src', 'icons']) fs.cpSync(path.join(root, f), path.join(ext, f), { recursive: true });
+  for (const f of ['manifest.json', 'popup.html', 'popup.css', 'popup.js', 'src', 'icons', 'fonts']) fs.cpSync(path.join(root, f), path.join(ext, f), { recursive: true });
   const m = JSON.parse(fs.readFileSync(path.join(ext, 'manifest.json')));
   m.host_permissions = ['http://127.0.0.1/*'];
   fs.writeFileSync(path.join(ext, 'manifest.json'), JSON.stringify(m));
 
   const ctx = await chromium.launchPersistentContext(path.join(tmp, 'profile'), {
-    channel: 'chromium', headless: true, deviceScaleFactor: 2, viewport: { width: 440, height: 580 },
+    channel: 'chromium', headless: true, deviceScaleFactor: 2, viewport: { width: 440, height: 590 },
     args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`],
   });
   try {
@@ -55,22 +56,31 @@ const html = `<!doctype html><html lang="es"><head><title>Guía de rehabilitaci�
       return p;
     };
     const p = await open(site);
-    await p.waitForSelector('#p-seo:not([hidden])');
+    await p.waitForSelector('#p-home:not([hidden])');
     const shot = (n) => shots && p.screenshot({ path: path.join(shots, `${n}.png`) });
-    await shot('seo');
-    const seo = await p.textContent('#p-seo');
+    await shot('resumen');
+    assert.match(await p.innerText('#p-home'), /No todos[\s\S]*Empieza por aquí/);
+    const seo = await p.textContent('#p-all');
     assert.match(seo, /Título largo/);
-    assert.match(seo, /Falta la metadescripción/);
-    assert.match(seo, /1 de 1 imagen sin atributo alt/);
-    await p.focus('#t-seo');
+    assert.match(seo, /Falta la descripción para Google/);
+    assert.match(seo, /1 de 1 imagen sin texto alternativo/);
+    const marked = () => page.evaluate(() => getComputedStyle(document.querySelector('img')).outlineStyle);
+    await p.focus('#t-home');
     await p.keyboard.press('ArrowRight');
-    await shot('geo');
-    const geo = await p.innerText('#p-geo');
-    assert.match(geo, /bloquea 1 robot/);
-    assert.match(geo, /Solo el \d+ % del texto llega sin JavaScript/);
+    await p.click('#p-all summary:has-text("sin texto alternativo")');
+    await shot('avisos');
+    await p.click('#p-all >> text=Marcar en la página');
+    await p.waitForSelector('text=Quitar marcas');
+    assert.equal(await marked(), 'solid');
+    await p.click('text=Quitar marcas');
+    await p.waitForSelector('text=Marcar en la página');
+    assert.equal(await marked(), 'none');
+    const geo = await p.textContent('#p-all');
+    assert.match(geo, /No deja entrar a 1 buscador/);
+    assert.match(geo, /Sin JavaScript solo se ve el \d+ % del texto/);
     assert.match(geo, /datos estructurados con errores/);
     assert.match(geo, /GPTBot.*Bloqueado/s);
-    await p.locator('table').scrollIntoViewIfNeeded(); await shot('bots');
+    await p.click('text=Ver quién puede entrar'); await p.locator('.bots').scrollIntoViewIfNeeded(); await shot('bots');
     await p.click('#t-tree'); await shot('estructura');
     assert.match(await p.innerText('#p-tree'), /Fachada \(salta un nivel\)[\s\S]*<b>Ayudas<\/b>/);
     await p.click('#t-view'); await shot('vista');
@@ -79,8 +89,22 @@ const html = `<!doctype html><html lang="es"><head><title>Guía de rehabilitaci�
     await p.click('#copy');
     await p.waitForFunction(() => document.getElementById('copy').textContent === 'Informe copiado');
 
+    const rivalUrl = site.replace('/guia', '/rival');
+    await (await ctx.newPage()).goto(rivalUrl);
+    const rival = await open(rivalUrl);
+    await rival.click('#t-vs');
+    await rival.click('text=Guardar esta página');
+    await rival.waitForSelector('text=Esta página está guardada');
+    const again = await open(site);
+    await again.click('#t-vs');
+    assert.match(await again.innerText('#p-vs'), /\/rival[\s\S]*Texto sin JavaScript\s+\d+ %\s+100 %[\s\S]*Precios 2026/);
+    if (shots) await again.screenshot({ path: path.join(shots, 'comparar.png') });
+    await again.click('text=Borrar');
+    await again.waitForSelector('text=Guardar esta página');
+
     const bad = await open('chrome:');
-    await bad.waitForFunction(() => /no se puede analizar/.test(document.getElementById('summary').textContent));
+    await bad.waitForFunction(() => /no puedo mirar/.test(document.getElementById('verdict').textContent));
+    if (shots) await bad.screenshot({ path: path.join(shots, 'error.png') });
     console.log('E2E correcto');
   } finally {
     await ctx.close(); server.close(); fs.rmSync(tmp, { recursive: true, force: true });
