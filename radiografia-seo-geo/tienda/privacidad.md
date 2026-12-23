@@ -12,11 +12,11 @@ Solo cuando pulsas su icono, lee la página abierta: dirección, textos, enlaces
 
 ## Qué peticiones hace
 
-Vuelve a pedir la página sin cookies y lee `robots.txt` y `llms.txt` de esa misma web. Si revisas el sitio, pide hasta 25 páginas más de esa web. La vista previa carga la imagen que la página define para redes sociales, que puede estar en otro servidor.
+Vuelve a pedir la página sin cookies y lee `robots.txt` y `llms.txt` de esa misma web. Si revisas el sitio, pide hasta 25 páginas de esa web; en la auditoría completa, hasta 40. La vista previa carga la imagen que la página define para redes sociales, que puede estar en otro servidor.
 
 ## Qué guarda en tu navegador
 
-- **Hasta que cierras Chrome:** la página guardada para comparar, la revisión del sitio y los informes.
+- **Hasta que cierras Chrome:** la página guardada para comparar, la revisión del sitio, los informes y las auditorías.
 - **Hasta que lo borras o quitas la extensión:** tu nombre, logo y color, la IA que prefieres, el contexto que escribes de cada negocio, tu web y tu marca, las páginas que decides seguir y las comprobaciones de citas que guardas (fecha, IA, pregunta, webs citadas y si aparece tu marca).
 
 ## Qué ocurre cuando usas tu IA

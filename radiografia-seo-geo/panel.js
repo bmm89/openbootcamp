@@ -67,18 +67,30 @@ function checks(list, tabId) {
 }
 const fold = (label, ...children) => el('details', 'more', el('summary', '', label), ...children);
 
+// Abre la auditoría en una pestaña propia, con lo que ya se sabe de esta página.
+async function openAudit(r, tabId) {
+  const id = Date.now(), saved = await store.get();
+  await chrome.storage.session.set({ [`auditoria-${id}`]: { r, tabId, saved, contextKey: `contexto-${hostOf(r.url)}`, citas: citationStats(await citas.all(), hostOf(r.url)) } });
+  await chrome.tabs.create({ url: `auditoria.html?id=${id}` });
+}
+
 function home(r, tabId) {
   const first = r.todo.slice(0, 3);
   const next = el('div', 'next',
     el('h2', '', r.todo.length ? 'Y lo que más se nota: el contenido' : 'Lo técnico está bien. Ahora, el contenido'),
     el('p', '', 'Descubre qué preguntas de tus clientes deja sin responder y consigue el texto para cubrirlas.'),
     button('Mejorar esta página', () => select($('t-better'), true)));
+  const full = el('div', 'next full',
+    el('h2', '', 'Auditoría completa'),
+    el('p', '', 'Lee la web a fondo y prepara un informe extenso y una presentación con logo para el cliente.'),
+    button('Hacer la auditoría', () => openAudit(r, tabId)));
   const follow = el('div', 'follow');
   follow.id = 'follow';
   const all = button(`Ver los ${r.todo.length} avisos`, () => select($('t-all'), true));
   all.classList.add('plain');
   return [
     el('ul', 'answers', ...r.answers.map((a) => el('li', '', el('h3', '', a.q), el('p', '', a.text), el('span', `chip ${a.level}`, a.chip)))),
+    ...(COMPARTIR ? [] : [full]),
     ...(first.length ? [] : [next]),
     ...(first.length ? [el('h2', '', 'Empieza por aquí'), ...first.map((c) => check(c, tabId))] : []),
     ...(r.todo.length > first.length ? [COMPARTIR ? fold(r.todo.length === 4 ? 'Ver otro detalle' : `Ver otros ${r.todo.length - 3} detalles`, ...r.todo.slice(3).map((c) => check(c, tabId))) : all] : []),

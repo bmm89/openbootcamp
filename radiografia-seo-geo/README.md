@@ -11,6 +11,15 @@ Extensión de Chrome que revisa el SEO de la página abierta y si los buscadores
 3. Pulsa **Cargar descomprimida** (o **Cargar extensión sin empaquetar**) y elige la carpeta `radiografia-seo-geo`.
 4. Abre una web y pulsa el icono de la extensión. Se abre un panel a la derecha que sigue ahí aunque cambies de pestaña. Para mirar otra web, vuelve a pulsar el icono en ella.
 
+## Auditoría completa
+
+**Hacer la auditoría** abre una pantalla aparte. Lee la página a fondo (velocidad, accesibilidad, contacto, tecnología, medición y logo) y hasta 40 páginas de la web, y con eso prepara:
+
+- **Informe extenso:** abre tu IA con las instrucciones y todos los datos. También se puede guardar en PDF el que ya hace la extensión.
+- **Presentación:** descarga un PowerPoint editable, con logos, gráfico, plan de 90 días y guion en las notas. O pídele a tu IA una versión a medida.
+
+La velocidad se mide en una sola visita desde tu ordenador: es orientativa.
+
 ## Qué más hace
 
 - **Mejorar:** prepara encargos para tu propia IA con el texto real de la página: qué le falta, títulos, cómo hacerla más citable, comparación con un competidor, y plan de contenidos. Abre la IA y deja el encargo escrito; tú lo lees y pulsas Enviar. La primera vez, Chrome pide permiso para esa IA. El correo para el cliente sale redactado en el propio panel.
@@ -45,6 +54,8 @@ Solo actúa al pulsar el icono. Vuelve a pedir la página sin cookies y lee `rob
 - Google: [guía para funciones de IA](https://developers.google.com/search/docs/fundamentals/ai-optimization-guide) y [fragmentos](https://developers.google.com/search/docs/appearance/snippet).
 - Robots de [OpenAI](https://developers.openai.com/api/docs/bots) y [Anthropic](https://support.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler).
 - [RFC 9309](https://www.rfc-editor.org/rfc/rfc9309): cómo se interpreta `robots.txt`.
+
+El PowerPoint se crea con [PptxGenJS](https://github.com/gitbrent/PptxGenJS) 4.0.1, licencia MIT, incluida en `vendor/`.
 
 ## Desarrollo
 

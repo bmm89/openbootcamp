@@ -32,7 +32,7 @@ let fixedPage = false;
 
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'radiografia-'));
   const ext = path.join(tmp, 'ext');
-  for (const f of ['manifest.json', 'background.js', 'panel.html', 'panel.css', 'panel.js', 'report.html', 'report.css', 'report.js', 'src', 'icons', 'fonts']) fs.cpSync(path.join(root, f), path.join(ext, f), { recursive: true });
+  for (const f of ['manifest.json', 'background.js', 'panel.html', 'panel.css', 'panel.js', 'report.html', 'report.css', 'report.js', 'auditoria.html', 'auditoria.css', 'auditoria.js', 'vendor', 'src', 'icons', 'fonts']) fs.cpSync(path.join(root, f), path.join(ext, f), { recursive: true });
   const m = JSON.parse(fs.readFileSync(path.join(ext, 'manifest.json')));
   m.host_permissions = ['http://127.0.0.1/*', 'https://chatgpt.com/*'];
   fs.writeFileSync(path.join(ext, 'manifest.json'), JSON.stringify(m));
@@ -214,6 +214,43 @@ let fixedPage = false;
     assert.equal(await report.inputValue('#brand'), 'Estudio <Demo>');
     await again.click('#p-vs >> text="Borrar"');
     await again.waitForSelector('text=Guardar esta página');
+
+    // Auditoría: leer, pedir informe y PPT a la IA, y descargar la PPT propia.
+    const last = await open(site);
+    const [audit] = await Promise.all([ctx.waitForEvent('page'), last.click('text=Hacer la auditoría')]);
+    audit.on('pageerror', (e) => { throw e; });
+    await audit.setViewportSize({ width: 1200, height: 850 });
+    await audit.waitForSelector('#setup:not([hidden])');
+    await audit.fill('#client', 'Cliente <b>Demo</b>');
+    await audit.setInputFiles('#logo-client input', path.join(root, 'icons/128.png'));
+    await audit.waitForSelector('#logo-client img');
+    await audit.click('#go');
+    await audit.waitForSelector('#deliver:not([hidden])');
+    const seen = await audit.innerText('#result');
+    for (const re of [/Hay páginas que no cargan/, /Plan de 90 días/, /Todas las páginas revisadas/, /Velocidad/, /Accesibilidad/]) assert.match(seen, re);
+    if (shots) await audit.screenshot({ path: path.join(shots, 'auditoria.png'), fullPage: true });
+    const [chat1] = await Promise.all([ctx.waitForEvent('page'), audit.click('#ai-report')]);
+    await audit.waitForSelector('#say-report:has-text("Ya está escrito en ChatGPT")');
+    const asked1 = await chat1.innerText('#prompt-textarea');
+    assert.match(asked1, /informe de auditoría extenso[\s\S]*<material nombre="datos de la auditoría">[\s\S]*## Prioridades calculadas[\s\S]*<\/material>\s*$/);
+    // En la misma conversación ya no hace falta repetir los datos; el logo va como imagen.
+    await chat1.evaluate(() => { window.files = []; const b = document.getElementById('prompt-textarea'); b.textContent = ''; b.addEventListener('paste', (e) => { for (const f of e.clipboardData.files) { window.files.push([f.name, f.size]); e.preventDefault(); } }); });
+    await audit.bringToFront();
+    await audit.click('#ai-deck');
+    await audit.waitForSelector('#say-deck:has-text("logo")');
+    const asked2 = await chat1.innerText('#prompt-textarea');
+    assert.match(asked2, /Con el informe y los datos de esta conversación, crea una presentación/);
+    assert.doesNotMatch(asked2, /<material nombre/);
+    const sent = await chat1.evaluate(() => window.files);
+    assert.ok(sent.some(([n, size]) => n === 'logo-cliente.png' && size > 500), JSON.stringify(sent));
+    await audit.bringToFront();
+    const [file] = await Promise.all([audit.waitForEvent('download'), audit.click('#pptx')]);
+    const saved = path.join(tmp, 'deck.pptx');
+    await file.saveAs(saved);
+    const bytes = fs.readFileSync(saved);
+    assert.equal(bytes.subarray(0, 2).toString(), 'PK');
+    assert.ok(bytes.length > 50_000);
+    if (shots) fs.copyFileSync(saved, path.join(shots, 'deck.pptx'));
 
     const bad = await open('chrome:');
     await bad.waitForFunction(() => /Pulsa el icono en la web/.test(document.getElementById('verdict').textContent));

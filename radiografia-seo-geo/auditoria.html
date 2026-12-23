@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>Auditoría web</title>
+  <link rel="stylesheet" href="auditoria.css">
+</head>
+<body>
+  <header>
+    <div class="wide">
+      <p id="url"></p>
+      <h1 id="title">Auditoría completa</h1>
+      <p id="lead">Lee todo lo que se ve desde fuera y lo convierte en un informe y una presentación.</p>
+    </div>
+  </header>
+  <main class="wide">
+    <form id="setup" hidden>
+      <h2>Para quién es</h2>
+      <div class="grid">
+        <label>Cliente <input id="client" maxlength="100" autocomplete="off"></label>
+        <label>Tu nombre o empresa <input id="brand" maxlength="80" autocomplete="organization"></label>
+        <label>Tu IA <select id="ia"></select></label>
+        <label class="all">¿Qué ofrece este negocio, a quién y qué quiere conseguir? <textarea id="context" rows="2" maxlength="800" placeholder="Por ejemplo: reformas integrales en Madrid, para dueños de pisos antiguos. Quiere más visitas concertadas."></textarea></label>
+        <label class="all">Indicaciones para el informe (opcional) <textarea id="note" rows="2" maxlength="800" placeholder="Por ejemplo: el cliente no sabe de webs y le preocupa el presupuesto."></textarea></label>
+      </div>
+      <div class="logos">
+        <div class="logo" id="logo-client"></div>
+        <div class="logo" id="logo-mine"></div>
+        <label class="color">Color principal <input id="color" type="color" value="#ffd64f"></label>
+      </div>
+      <button type="submit" id="go" class="btn big">Empezar la auditoría</button>
+      <p id="msg" role="status"></p>
+    </form>
+    <section id="working" hidden aria-live="polite">
+      <h2 id="step">Empezando…</h2>
+      <progress id="bar"></progress>
+      <p id="page"></p>
+    </section>
+    <section id="deliver" hidden>
+      <h2>Qué quieres hacer con ella</h2>
+      <div class="cards">
+        <article>
+          <h3>Informe extenso</h3>
+          <p>Tu IA recibe todos los datos y las instrucciones para escribirlo entero.</p>
+          <button type="button" class="btn" id="ai-report"></button>
+          <button type="button" class="btn plain" id="pdf">Guardar esta página en PDF</button>
+          <button type="button" class="btn plain" id="data">Descargar todos los datos</button>
+          <p class="say" id="say-report" role="status" hidden></p>
+        </article>
+        <article>
+          <h3>Presentación de PowerPoint</h3>
+          <p>Descarga una ya hecha y editable, o pídele a tu IA una versión a medida.</p>
+          <button type="button" class="btn" id="pptx">Descargar la presentación</button>
+          <button type="button" class="btn plain" id="ai-deck"></button>
+          <button type="button" class="btn plain" id="logos">Descargar logos</button>
+          <p class="say" id="say-deck" role="status" hidden></p>
+        </article>
+      </div>
+      <p class="hint">Al usar tu IA, los datos y textos de la web llegan a ese servicio. Lee el resultado antes de enviarlo a un cliente.</p>
+    </section>
+    <article id="result" hidden></article>
+  </main>
+  <footer>Creado por Berta Mallenco</footer>
+  <script src="vendor/pptxgen.bundle.js"></script>
+  <script type="module" src="auditoria.js"></script>
+</body>
+</html>
