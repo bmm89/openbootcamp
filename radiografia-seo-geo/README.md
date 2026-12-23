@@ -13,10 +13,12 @@ Extensión de Chrome que revisa el SEO de la página abierta y si los buscadores
 
 ## Auditoría completa
 
-**Hacer la auditoría** abre una pantalla aparte. Lee la página a fondo (velocidad, accesibilidad, contacto, tecnología, medición y logo) y hasta 40 páginas de la web, y con eso prepara:
+**Informe y PPT**, siempre visible arriba en el panel, abre una pantalla aparte. Lee la página a fondo (velocidad, accesibilidad, contacto, tecnología, medición y logo) y hasta 40 páginas de la web, y con eso prepara:
 
 - **Informe extenso:** abre tu IA con las instrucciones y todos los datos. También se puede guardar en PDF el que ya hace la extensión.
 - **Presentación:** descarga un PowerPoint editable, con logos, gráfico, plan de 90 días y guion en las notas. O pídele a tu IA una versión a medida.
+
+Si añades lo que exporta **Search Console** (ZIP o CSV), incluye clics reales, la parte que llega de la IA de Google, las páginas con visitas que tienen problemas y las búsquedas con recorrido. El porcentaje de la IA solo compara los días que están en los dos informes.
 
 La velocidad se mide en una sola visita desde tu ordenador: es orientativa.
 
@@ -27,7 +29,7 @@ La velocidad se mide en una sola visita desde tu ordenador: es orientativa.
 - **Sitio:** revisa hasta 25 páginas de la misma web, elegidas del sitemap o de los enlaces, de cuatro en cuatro y respetando `robots.txt`. Enseña cada página y si está bien o qué le pasa.
 - **Citas:** escribe tu pregunta en ChatGPT, Perplexity, Claude, Gemini o Copilot, con tu propia sesión. Cuando responda, **Leer la respuesta** dice si te enlazan, en qué puesto y a quién más. Cuenta «2 de 5 veces» porque las fuentes cambian entre repeticiones ([Sielinski, 2026](https://arxiv.org/abs/2603.08924)).
 - **Seguir esta página:** guarda cómo está hoy y enseña después qué se ha arreglado.
-- **Crear informe:** abre un informe con tu logo, color y comentario para guardarlo como PDF.
+- **Informe breve de esta página**, en Resumen: abre un informe con tu logo, color y comentario para guardarlo como PDF.
 
 ## Versión para compartir
 
@@ -35,7 +37,7 @@ Es la misma extensión con `COMPARTIR = true` en `src/edicion.js`: solo **Resume
 
 ## Comparar dos páginas
 
-En la pestaña **Comparar**, guarda una página, abre la otra y vuelve a pulsar el icono. **Crear informe** incluye la comparación.
+En la pestaña **Comparar**, guarda una página, abre la otra y vuelve a pulsar el icono. **Informe breve de esta página**, en Resumen, incluye la comparación.
 
 ## Privacidad
 

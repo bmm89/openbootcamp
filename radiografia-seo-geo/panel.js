@@ -81,9 +81,12 @@ function home(r, tabId) {
     el('p', '', 'Descubre qué preguntas de tus clientes deja sin responder y consigue el texto para cubrirlas.'),
     button('Mejorar esta página', () => select($('t-better'), true)));
   const full = el('div', 'next full',
-    el('h2', '', 'Auditoría completa'),
-    el('p', '', 'Lee la web a fondo y prepara un informe extenso y una presentación con logo para el cliente.'),
-    button('Hacer la auditoría', () => openAudit(r, tabId)));
+    el('h2', '', 'Informe y PPT para el cliente'),
+    el('p', '', 'Lee la web a fondo y manda a tu IA que escriba el informe y haga la presentación, con los logos.'),
+    button('Hacer informe y PPT', () => openAudit(r, tabId)));
+  const brief = button('Informe breve de esta página');
+  brief.id = 'report';
+  brief.classList.add('plain');
   const follow = el('div', 'follow');
   follow.id = 'follow';
   const all = button(`Ver los ${r.todo.length} avisos`, () => select($('t-all'), true));
@@ -95,7 +98,7 @@ function home(r, tabId) {
     ...(first.length ? [el('h2', '', 'Empieza por aquí'), ...first.map((c) => check(c, tabId))] : []),
     ...(r.todo.length > first.length ? [COMPARTIR ? fold(r.todo.length === 4 ? 'Ver otro detalle' : `Ver otros ${r.todo.length - 3} detalles`, ...r.todo.slice(3).map((c) => check(c, tabId))) : all] : []),
     ...(first.length ? [next] : []),
-    ...(COMPARTIR ? [] : [follow]),
+    ...(COMPARTIR ? [] : [follow, brief]),
   ];
 }
 
@@ -321,7 +324,7 @@ async function mailBox(r, engine, context) {
 }
 
 let redrawBetter = () => {};
-async function betterPanel(r) {
+async function betterPanel(r, tabId) {
   const key = `contexto-${hostOf(r.url)}`;
   const got = await chrome.storage.local.get([key, 'ia']);
   const [ctxLabel, context] = field('¿Qué ofreces, a quién y qué quieres que haga? (muy recomendable)', 'textarea', got[key] || '');
@@ -339,6 +342,8 @@ async function betterPanel(r) {
   const mail = el('div', 'task', el('h3', '', 'Correo para el cliente'), el('p', '', 'Te lo redacto aquí con los resultados de la revisión. Puedes retocarlo antes de copiarlo.'));
   const write = button('Redactar el correo', async () => { write.after(await mailBox(r, engine, about)); write.remove(); });
   mail.append(write);
+
+  const deck = el('div', 'task', el('h3', '', 'Informe extenso y presentación PPT'), el('p', '', 'Lee toda la web y le pide a tu IA el informe y el PowerPoint, con los logos.'), button('Hacer informe y PPT', () => openAudit(r, tabId)));
 
   const cards = TASKS.filter((t) => !COMPARTIR || ['falta', 'titulos'].includes(t.id)).map((t) => {
     const card = el('div', 'task');
@@ -367,7 +372,7 @@ async function betterPanel(r) {
   $('p-better').replaceChildren(
     el('h2', '', 'Mejórala con tu IA'),
     el('p', '', 'Elige qué quieres conseguir. Se abre tu IA con el encargo ya escrito, incluido el texto de esta página. Tú solo lo lees y pulsas Enviar.'),
-    ctxLabel, iaLabel, mail, ...cards.map((c) => c.card),
+    ctxLabel, iaLabel, ...(COMPARTIR ? [] : [deck]), mail, ...cards.map((c) => c.card),
     el('p', 'note', 'La primera vez, Chrome te pedirá permiso para escribir en esa IA. Al escribirlo, el texto de la página llega a ese servicio: no lo uses con páginas privadas. Revisa la respuesta antes de publicarla.'));
 }
 
@@ -508,7 +513,7 @@ async function chat(engine, tabId) {
   $('verdict').textContent = '¿Te cita esta respuesta?';
   $('lead').textContent = 'Estas son las webs que enlaza.';
   document.querySelector('[role=tablist]').hidden = true;
-  $('report').hidden = true;
+  $('audit').hidden = true;
   for (const p of document.querySelectorAll('[role=tabpanel]')) p.hidden = true;
   await answerView($('p-chat'), engine, tabId, quien);
   $('p-chat').hidden = false;
@@ -549,7 +554,7 @@ async function run(target) {
   let data, tabId = target;
   $('verdict').textContent = 'Mirando la página…';
   $('lead').textContent = 'Suele tardar unos segundos.';
-  $('again').hidden = $('report').hidden = document.querySelector('main').hidden = document.querySelector('[role=tablist]').hidden = true;
+  $('again').hidden = $('audit').hidden = document.querySelector('main').hidden = document.querySelector('[role=tablist]').hidden = true;
   $('p-chat').hidden = true;
   try {
     if (!tabId) [{ id: tabId }] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -582,7 +587,7 @@ async function run(target) {
   if (!COMPARTIR) $('p-all').append(fold('Ver cómo aparece en Google y en redes', ...preview(r.preview)), fold('Ver el esqueleto de titulares', spine(r.headings)));
   sitePanel(r, tabId, await siteStore.get(r.url));
   if (!COMPARTIR) await followPanel(r);
-  await betterPanel(r);
+  await betterPanel(r, tabId);
   if (!COMPARTIR) await citasPanel(r);
   let saved;
   const refresh = async () => {
@@ -596,8 +601,9 @@ async function run(target) {
   $('again').hidden = false;
   select(tabs[0]);
 
-  $('report').hidden = COMPARTIR;
-  $('report').onclick = async () => {
+  $('audit').hidden = COMPARTIR;
+  $('audit').onclick = () => openAudit(r, tabId);
+  if (!COMPARTIR) $('report').onclick = async () => {
     // Cada informe lleva su clave: así se pueden tener varios abiertos.
     const id = Date.now();
     await chrome.storage.session.set({ [`report-${id}`]: { r, saved, site: await siteStore.get(r.url), date: id,

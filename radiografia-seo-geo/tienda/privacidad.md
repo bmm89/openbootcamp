@@ -16,7 +16,7 @@ Vuelve a pedir la página sin cookies y lee `robots.txt` y `llms.txt` de esa mis
 
 ## Qué guarda en tu navegador
 
-- **Hasta que cierras Chrome:** la página guardada para comparar, la revisión del sitio, los informes y las auditorías.
+- **Hasta que cierras Chrome:** la página guardada para comparar, la revisión del sitio, los informes y las auditorías. Los archivos de Search Console que añadas se leen en tu navegador. Si pides a una IA el informe o la presentación, el encargo incluye un resumen de esos datos: clics, páginas y búsquedas.
 - **Hasta que lo borras o quitas la extensión:** tu nombre, logo y color, la IA que prefieres, el contexto que escribes de cada negocio, tu web y tu marca, las páginas que decides seguir y las comprobaciones de citas que guardas (fecha, IA, pregunta, webs citadas y si aparece tu marca).
 
 ## Qué ocurre cuando usas tu IA

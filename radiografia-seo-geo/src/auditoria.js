@@ -1,4 +1,5 @@
 import { BASES, LEVELS } from './analyze.js';
+import { atRisk, percent, period } from './search-console.js';
 
 export const AUDIT_PAGES = 40;
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -61,7 +62,7 @@ function overall(priorities, checked) {
 }
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
-export function buildAudit({ r, deep, site, pages, total, citas, saved, date }) {
+export function buildAudit({ r, deep, site, pages, total, citas, saved, gsc, date }) {
   const { speed: v, images, trust: t, access, headers } = deep;
   const note = (level, basis, title, detail) => ({ level, basis, title, detail });
   const area = (id, title, question, facts, findings) => ({ id, title, question, facts, findings: findings.filter(Boolean).sort((a, b) => RANK[a.level] - RANK[b.level]) });
@@ -133,11 +134,13 @@ export function buildAudit({ r, deep, site, pages, total, citas, saved, date }) 
   }
   const effort = { Bajo: 0, Medio: 1, Alto: 2 };
   const priorities = [...seen.values()].sort((a, b) => RANK[a.level] - RANK[b.level] || effort[a.effort] - effort[b.effort] || b.urls.length - a.urls.length);
+  const noted = pages.map((p) => { const x = site.pages.find((q) => q.url === p.url); return { ...p, notes: x?.notes || [], level: x?.level }; });
   return {
     url: r.url, host: r.preview.host.replace(/^www\./, ''), date, verdict: overall(priorities, site.checked), answers: r.answers, areas, priorities,
     strengths: areas.flatMap((a) => a.findings.filter((f) => f.level === 'ok').map((f) => ({ title: good(f.title), area: a.title }))),
     site: { checked: site.checked, total, good: fine, broken: site.broken, read: site.read, words: read.reduce((n, p) => n + p.words, 0), source: site.source, pages: site.pages },
-    pages: pages.map((p) => ({ ...p, notes: site.pages.find((x) => x.url === p.url)?.notes || [], level: site.pages.find((x) => x.url === p.url)?.level })),
+    pages: noted,
+    gsc: gsc ? { ...gsc, risk: atRisk(gsc, noted) } : null,
     bots: r.bots, content: r.content, speed: v, citas: citas?.total ? citas : null,
     rival: saved && saved.url !== r.url ? { url: saved.url, metrics: saved.metrics, mine: r.metrics } : null,
   };
@@ -154,6 +157,17 @@ export function plan(a) {
   ].map(([when, title, items]) => ({ when, title, items }));
 }
 
+function gscText(g) {
+  const n = (x) => x.toLocaleString('es-ES');
+  return ['## Datos reales de Search Console',
+    g.clicks !== undefined && `- Periodo: ${period(g.from, g.to)}\n- Clics desde Google: ${n(g.clicks)}${g.partial ? ' (suma de la tabla exportada; puede faltar parte)' : ''}\n- Apariciones: ${n(g.impressions)}\n- CTR: ${g.ctr === null ? 'sin dato' : percent(g.ctr)}`,
+    g.ai && `- IA generativa de Google (AI Overviews y AI Mode juntos): ${g.ai.clicks === null ? 'el archivo no trae clics' : `${n(g.ai.clicks)} clics`}, ${n(g.ai.impressions)} apariciones\n- Parte de los clics que llega de la IA: ${g.ai.share === null ? 'no se puede calcular' : `${percent(g.ai.share)} (${n(g.ai.shareClicks)} de ${n(g.ai.shareTotal)}, ${period(g.ai.from, g.ai.to)})`}\n- Esos clics ya están dentro del total. Google no informa de qué búsquedas los trajeron. No los presentes como clics adicionales.`,
+    g.risk.length && `Páginas con clics y problemas:\n${g.risk.map((p) => `- ${p.url}: ${n(p.clicks)} clics; ${p.notes.join(', ')}`).join('\n')}`,
+    g.queries?.length && `Búsquedas con más clics:\n${g.queries.map((q) => `- ${q.key}: ${n(q.clicks)} clics, ${n(q.impressions)} apariciones, posición media ${q.position}`).join('\n')}`,
+    g.chances?.length && `Búsquedas en posición media 4 a 20 con más apariciones:\n${g.chances.map((q) => `- ${q.key}: posición ${q.position}, ${n(q.impressions)} apariciones, ${n(q.clicks)} clics`).join('\n')}`,
+    g.ai?.pages.length && `Páginas que más salen en la IA de Google:\n${g.ai.pages.map((p) => `- ${p.key}: ${n(p.clicks)} clics, ${n(p.impressions)} apariciones`).join('\n')}`].filter(Boolean).join('\n\n');
+}
+
 const safe = (t) => String(t ?? '').replace(/<\/?material/gi, '[material');
 const cut = (t, n) => (t.length > n ? `${t.slice(0, n)}\n(Recortado: no des por ausente lo que podría estar en el resto.)` : t);
 
@@ -166,6 +180,7 @@ export function dossier(a, { client = '', context = '', full = false } = {}) {
     `# Datos de la auditoría de ${a.host}`,
     `Fecha: ${new Date(a.date).toLocaleDateString('es-ES')}\nPágina principal analizada: ${a.url}${client ? `\nCliente: ${client}` : ''}${context ? `\nContexto del negocio: ${context}` : ''}`,
     `## Resumen\n${a.verdict.join('. ')}\n${a.answers.map((x) => `- ${x.q} ${x.chip}. ${x.text}`).join('\n')}`,
+    ...(a.gsc ? [gscText(a.gsc)] : []),
     `## Prioridades calculadas\n${a.priorities.map((p, i) => `${i + 1}. [${LEVELS[p.level]}] ${p.title}. Evidencia: ${p.evidence}. Afecta a ${plural(p.urls.length, 'página', 'páginas')} de las revisadas. Esfuerzo estimado: ${p.effort.toLowerCase()}. Responsable sugerido: ${p.who}. Qué hacer: ${p.how}`).join('\n') || 'Sin problemas técnicos detectados.'}`,
     ...a.areas.map((x) => `## ${x.title}\n${x.facts.map(([k, v]) => `- ${k}: ${v}`).join('\n')}\n\nHallazgos:\n${x.findings.map(row).join('\n')}`),
     `## Acceso de robots según robots.txt\n${a.bots.map((b) => `- ${b.name} (${b.owner}, ${b.use}): ${b.allowed === null ? 'sin comprobar' : b.allowed ? 'permitido' : 'bloqueado'}`).join('\n')}`,
@@ -174,7 +189,7 @@ export function dossier(a, { client = '', context = '', full = false } = {}) {
     `## Páginas revisadas (${a.site.checked} de ${a.site.total} encontradas)\n${pages.map((p) => `- ${p.url} | ${p.title || 'sin título'} | ${p.words ?? 0} palabras | ${p.notes.join(', ') || 'sin problemas'}`).join('\n')}`,
     `## Texto de la página principal\n${cut(a.content, full ? 40_000 : 12_000)}`,
     ...(texts.length ? [`## Extractos de otras páginas\n${texts.map((p) => `### ${p.url}\nH1: ${p.h1Text || 'no tiene'}\nH2: ${(p.h2 || []).join(' / ') || 'no tiene'}\n${cut(p.text, full ? 4000 : 900)}`).join('\n\n')}`] : []),
-    '## Límites\nRevisión automática de una muestra de páginas, vista desde fuera. No incluye tráfico, posiciones, conversiones, enlaces entrantes ni datos de Search Console o Analytics. La velocidad se midió en una sola visita.',
+    `## Límites\nRevisión automática de una muestra de páginas, vista desde fuera. ${a.gsc ? 'Incluye los datos de Search Console aportados, pero no conversiones, enlaces entrantes ni Analytics.' : 'No incluye tráfico, posiciones, conversiones, enlaces entrantes ni datos de Search Console o Analytics.'} La velocidad se midió en una sola visita.`,
   ].join('\n\n'));
 }
 export const wrap = (text) => `<material nombre="datos de la auditoría">\n${text}\n</material>`;
@@ -196,7 +211,7 @@ Estructura:
 2. Qué se ha revisado y qué no se puede saber desde fuera.
 3. A qué se dedica el negocio y a quién se dirige, según su propia web. Di si el mensaje se entiende.
 4. Lo que ya funciona y conviene mantener.
-5. Análisis por áreas: Google, asistentes de IA, resto de la web, velocidad, confianza y contacto, accesibilidad, tecnología y medición. En cada una: qué se ha visto, con la evidencia; qué significa para el negocio; qué hacer.
+${a.gsc ? '   Incluye un apartado con los datos de Search Console: clics, parte que llega de la IA de Google, páginas con visitas y problemas, y búsquedas con recorrido. Indica siempre el periodo.\n' : ''}5. Análisis por áreas: Google, asistentes de IA, resto de la web, velocidad, confianza y contacto, accesibilidad, tecnología y medición. En cada una: qué se ha visto, con la evidencia; qué significa para el negocio; qué hacer.
 6. Contenido: las 10 preguntas que haría un cliente antes de decidirse, si la web las responde, y la frase que lo demuestra. Separa lo que falta de lo que no has podido leer.
 7. Tabla de prioridades: problema, impacto, esfuerzo, responsable y primer paso.
 8. Plan de 90 días por meses, con cómo sabremos que ha funcionado.
@@ -215,7 +230,7 @@ Diapositivas, entre 14 y 18 en formato 16:9:
 1. Portada con ${o.logos.length ? 'logo, ' : ''}cliente, fecha y quién la presenta.
 2. La situación en una frase y tres respuestas: Google, asistentes de IA y al compartirla.
 3. Qué son SEO y GEO, con un ejemplo del propio negocio.
-4. Qué hemos revisado, con las cifras.
+4. Qué hemos revisado, con las cifras.${a.gsc ? ' Después, una diapositiva con los datos de Search Console y otra con las páginas que tienen visitas y problemas.' : ''}
 5. Lo que ya funciona.
 6. Mapa de áreas con su estado.
 7. Las prioridades en una tabla.

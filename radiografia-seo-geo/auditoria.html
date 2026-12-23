@@ -29,6 +29,20 @@
         <div class="logo" id="logo-mine"></div>
         <label class="color">Color principal <input id="color" type="color" value="#ffd64f"></label>
       </div>
+      <details id="gsc">
+        <summary>Añadir datos de Search Console <span id="gsc-state">Opcional, muy recomendable</span></summary>
+        <p>Con ellos, el informe habla de clics reales, dice qué parte llega desde la IA de Google y qué páginas con visitas tienen problemas.</p>
+        <ol>
+          <li>Entra en <a href="https://search.google.com/search-console" target="_blank" rel="noreferrer">Search Console</a> y elige la web.</li>
+          <li>En <strong>Rendimiento</strong>, abre los resultados de búsqueda y pulsa <strong>Exportar</strong>. Descarga el CSV, que llega como ZIP.</li>
+          <li>Haz lo mismo en el informe de <strong>IA generativa</strong>, con las mismas fechas. Hay datos desde mayo de 2026.</li>
+        </ol>
+        <div class="grid two">
+          <label>Rendimiento en búsquedas <input id="gsc-web" type="file" multiple accept=".zip,.csv"></label>
+          <label>IA generativa <input id="gsc-ai" type="file" multiple accept=".zip,.csv"></label>
+        </div>
+        <p id="gsc-msg" role="status"></p>
+      </details>
       <button type="submit" id="go" class="btn big">Empezar la auditoría</button>
       <p id="msg" role="status"></p>
     </form>
@@ -38,11 +52,12 @@
       <p id="page"></p>
     </section>
     <section id="deliver" hidden>
-      <h2>Qué quieres hacer con ella</h2>
+      <h2>Qué quieres conseguir</h2>
+      <p class="hint first">Si aún no has hecho la auditoría, se hace sola al pulsar cualquier botón.</p>
       <div class="cards">
         <article>
           <h3>Informe extenso</h3>
-          <p>Tu IA recibe todos los datos y las instrucciones para escribirlo entero.</p>
+          <p>Se abre tu IA con las instrucciones y todos los datos ya escritos. Tú pulsas Enviar.</p>
           <button type="button" class="btn" id="ai-report"></button>
           <button type="button" class="btn plain" id="pdf">Guardar esta página en PDF</button>
           <button type="button" class="btn plain" id="data">Descargar todos los datos</button>
@@ -50,9 +65,9 @@
         </article>
         <article>
           <h3>Presentación de PowerPoint</h3>
-          <p>Descarga una ya hecha y editable, o pídele a tu IA una versión a medida.</p>
-          <button type="button" class="btn" id="pptx">Descargar la presentación</button>
-          <button type="button" class="btn plain" id="ai-deck"></button>
+          <p>Tu IA recibe el encargo de hacer el PowerPoint, con los datos y los logos. O descarga una ya hecha, sin IA.</p>
+          <button type="button" class="btn" id="ai-deck"></button>
+          <button type="button" class="btn plain" id="pptx">Descargar una ya hecha</button>
           <button type="button" class="btn plain" id="logos">Descargar logos</button>
           <p class="say" id="say-deck" role="status" hidden></p>
         </article>

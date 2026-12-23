@@ -58,4 +58,4 @@ Creada por Berta Mallenco.
 
 ## Instrucciones para la revisión
 
-No necesita cuenta. Abra cualquier web pública y pulse el icono. «Sitio» revisa más páginas, «Mejorar» redacta un correo y escribe encargos en la IA elegida, y «Crear informe» abre el informe. Para probar «Citas», escriba una pregunta, pulse «Preguntar», envíela en la IA y pulse «Leer la respuesta».
+No necesita cuenta. Abra cualquier web pública y pulse el icono. «Sitio» revisa más páginas, «Mejorar» redacta un correo y escribe encargos en la IA elegida, y «Informe y PPT» prepara la auditoría completa. Para probar «Citas», escriba una pregunta, pulse «Preguntar», envíela en la IA y pulse «Leer la respuesta».

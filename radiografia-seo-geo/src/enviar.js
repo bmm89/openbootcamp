@@ -82,14 +82,18 @@ async function ready(tabId, origin) {
   return false;
 }
 
+// Chrome pregunta una sola vez por cada IA, y solo justo después de un clic.
+export async function allow(engine) {
+  const origins = [`${new URL(engine.open).origin}/*`];
+  try { return await chrome.permissions.contains({ origins }) || await chrome.permissions.request({ origins }); } catch (e) { console.error(e); return false; }
+}
+
 // extra: datos largos. files: logos en PNG. reuse: pestaña con la conversación ya empezada.
 export async function sendTo(engine, text, say, { extra = '', files = [], reuse } = {}) {
   let copied = true;
   try { await navigator.clipboard.writeText(extra ? `${text}\n\n${extra}` : text); } catch { copied = false; }
   const origin = new URL(engine.open).origin;
-  // Chrome pregunta una sola vez por cada IA.
-  let allowed = false;
-  try { allowed = await chrome.permissions.request({ origins: [`${origin}/*`] }); } catch (e) { console.error(e); }
+  const allowed = await allow(engine);
   let tab;
   if (reuse) {
     tab = await chrome.tabs.get(reuse).catch(() => null);

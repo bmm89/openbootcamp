@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Radiografía SEO + GEO",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Revisa el SEO de una página, si las IA pueden leerla y si la citan en sus respuestas. Creada por Berta Mallenco.",
   "minimum_chrome_version": "117",
   "permissions": [

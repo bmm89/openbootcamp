@@ -212,3 +212,25 @@ test('encargos: llevan el texto, lo delimitan y no dejan huecos sin rellenar', (
   assert.match(TASKS.find((t) => t.id === 'rival').prompt(have), /texto rival/);
   assert.match(TASKS[0].prompt({ r: { ...r, content: 'a'.repeat(50000) }, context: '' }), /está recortado/);
 });
+
+const { readExport, summarize, sameSite, atRisk, readTable } = await import('../src/search-console.js');
+const csv = (t) => new File([t], 'x.csv');
+test('Search Console: lee exportaciones en español e inglés', async () => {
+  const web = await readExport([csv('Fecha,Clics,Impresiones,CTR,Posición\n2026-12-01,60,1000,6%,8.1\n2026-12-02,40,900,4.4%,8\n2026-12-03,500,900,4%,8'),
+    csv('Consultas principales,Clics,Impresiones,CTR,Posición\n"reformas, precio",10,"1,200",0.8%,7.4\nmarca,50,60,83%,1'), csv('Páginas principales,Clics,Impresiones,CTR,Posición\nhttps://www.a.es/x/,70,900,7%,5'), csv('Filtro,Valor\nTipo de búsqueda,Web')]);
+  const ai = await readExport([csv('Date;Clicks;Impressions;CTR\r\n2026-12-01;20;300;6,6%\r\n2026-12-02;5;200;2,5%\r\n')]);
+  const s = summarize({ web, ai });
+  assert.equal(s.clicks, 600);
+  assert.equal(s.ai.share, 0.25); // solo los dos días comunes
+  assert.deepEqual(s.chances.map((q) => [q.key, q.impressions, q.position]), [['reformas, precio', 1200, 7.4]]);
+  assert.equal(sameSite(s, 'a.es'), true);
+  assert.equal(sameSite(s, 'otra.es'), false);
+  assert.equal(atRisk(s, [{ url: 'https://www.a.es/x', notes: ['Sin H1'], level: 'warn' }]).length, 1);
+});
+test('Search Console: sin clics o sin días comunes no inventa un porcentaje', async () => {
+  const web = await readExport([csv('Date,Clicks,Impressions\n2026-11-01,10,100')]);
+  assert.equal(summarize({ web, ai: await readExport([csv('Date,Impressions\n2026-11-01,30')]) }).ai.share, null);
+  assert.equal(summarize({ web, ai: await readExport([csv('Date,Clicks,Impressions\n2026-12-01,3,30')]) }).ai.share, null);
+  assert.equal(readTable('Filtro,Valor\nFecha,3 meses'), null);
+  await assert.rejects(readExport([csv('hola')]));
+});

@@ -1,6 +1,7 @@
 // La presentación que hace la extensión sola, con texto, tablas y gráficos editables.
 import { BASES, LEVELS } from './analyze.js';
 import { plan, seconds } from './auditoria.js';
+import { percent, period } from './search-console.js';
 
 const INK = '2C1F45', SOFT = '675D7A', LINE = 'E6E0F0', MIST = 'F5F2FB';
 const TONE = { fail: ['A92A1C', 'FFE3DC'], warn: ['7A4A00', 'FFEEBF'], ok: ['17603D', 'D7F4E2'], unknown: ['41497F', 'E7E9FB'], info: ['41497F', 'E7E9FB'] };
@@ -72,7 +73,7 @@ export function buildDeck(Pptx, a, { brand, client, color = '#ffd64f', logos = {
   cover.addNotes(`Bienvenida. Hoy vamos a ver cómo está la web de ${name} desde fuera: cómo la ven Google, los asistentes de IA y las personas que llegan. Terminaremos con un orden claro de lo que haría primero.${note ? `\n\nIndicaciones: ${note}` : ''}`);
 
   // 2. Situación
-  let s = slide(headline, `${headline}. ${sub} Estas tres respuestas son sobre la página principal analizada. Las iremos explicando una a una.\n\nPosible pregunta: ¿esto significa que perdemos ventas? Respuesta: con esta revisión no se puede saber; haría falta mirar los datos de visitas y contactos.`);
+  let s = slide(headline, `${headline}. ${sub} Estas tres respuestas son sobre la página principal analizada. Las iremos explicando una a una.\n\nPosible pregunta: ¿esto significa que perdemos ventas? Respuesta: con esta revisión no se puede saber; haría falta mirar los contactos y ventas que llegan de la web.`);
   a.answers.forEach((x, i) => {
     const X = 0.8 + i * 4.0;
     s.addShape(round, { x: X, y: 2.0, w: 3.75, h: 3.6, rectRadius: 0.12, fill: { color: MIST } });
@@ -95,14 +96,35 @@ export function buildDeck(Pptx, a, { brand, client, color = '#ffd64f', logos = {
   });
 
   // 4. Qué se ha revisado
-  s = slide(`Hemos revisado ${plural(a.site.checked, 'página', 'páginas')} como las ve alguien de fuera`, `La revisión se hizo el ${day}. Se encontraron ${a.site.total} direcciones y se revisaron ${a.site.checked}; se pudieron leer ${a.site.read}. Es una muestra, vista sin iniciar sesión. No incluye tráfico, posiciones ni ventas: para eso hacen falta los accesos a Search Console y Analytics.`);
+  s = slide(`Hemos revisado ${plural(a.site.checked, 'página', 'páginas')} como las ve alguien de fuera`, `La revisión se hizo el ${day}. Se encontraron ${a.site.total} direcciones y se revisaron ${a.site.checked}; se pudieron leer ${a.site.read}. Es una muestra, vista sin iniciar sesión. ${a.gsc ? 'Los datos de Search Console vienen aparte.' : 'No incluye tráfico, posiciones ni ventas: para eso hacen falta los accesos a Search Console y Analytics.'}`);
   [[a.site.checked, 'páginas revisadas'], [a.site.words.toLocaleString('es-ES'), 'palabras leídas'], [a.areas.length, 'áreas analizadas'], [a.site.good, 'páginas sin problemas detectados']].forEach(([v, l], i) => {
     const X = 0.8 + i * 3.0;
     s.addShape(rect, { x: X, y: 2.35, w: 0.06, h: 2.0, fill: { color: main } });
     text(s, String(v), X + 0.25, 2.25, 2.6, 1.1, { fontSize: 48, bold: true, fit: 'shrink' });
     text(s, l, X + 0.25, 3.4, 2.5, 0.95, { fontSize: 18, color: SOFT });
   });
-  text(s, 'Lo que no se ve desde fuera: visitas, posiciones, contactos y ventas.', 0.8, 5.4, 11.7, 0.5);
+  text(s, a.gsc ? 'Además, los datos de Search Console que nos habéis facilitado.' : 'Lo que no se ve desde fuera: visitas, posiciones, contactos y ventas.', 0.8, 5.4, 11.7, 0.5);
+
+  // Datos reales, si se han aportado
+  const g = a.gsc, num = (x) => x.toLocaleString('es-ES');
+  if (g) {
+    const known = g.ai?.share != null;
+    s = slide(known ? `El ${percent(g.ai.share)} de los clics de Google ya llega desde su IA` : g.clicks !== undefined ? `Google ha traído ${num(g.clicks)} clics` : `La web aparece ${num(g.ai.impressions)} veces en la IA de Google`,
+      `Datos de Search Console ${period(g.from || g.ai?.from, g.to || g.ai?.to)}.${known ? ` El porcentaje compara solo los días que están en los dos informes: ${num(g.ai.shareClicks)} de ${num(g.ai.shareTotal)} clics, ${period(g.ai.from, g.ai.to)}.` : ''} Los clics de la IA ya están incluidos en el total, no se suman. Google no dice qué búsquedas los trajeron ni separa AI Overviews de AI Mode.`);
+    const cards = [g.clicks !== undefined && [num(g.clicks), 'clics desde Google'], g.clicks !== undefined && [num(g.impressions), 'veces que ha aparecido'], g.ai && g.ai.clicks !== null && [num(g.ai.clicks), 'clics desde la IA de Google'], g.ai && [num(g.ai.impressions), 'apariciones en la IA de Google']].filter(Boolean);
+    cards.forEach(([v, l], i) => { const X = 0.8 + (known ? (i % 2) * 2.9 : i * 3), Y = known ? 1.95 + Math.floor(i / 2) * 2.2 : 2.35; s.addShape(rect, { x: X, y: Y, w: 0.06, h: 1.7, fill: { color: main } }); text(s, v, X + 0.22, Y, 2.5, 0.8, { fontSize: 34, bold: true, fit: 'shrink' }); text(s, l, X + 0.22, Y + 0.85, 2.4, 0.8, { fontSize: 17, color: SOFT }); });
+    if (known) s.addChart(p.ChartType.doughnut, [{ name: 'Clics', labels: ['Desde la IA de Google', 'Resto de Google'], values: [g.ai.shareClicks, g.ai.shareTotal - g.ai.shareClicks] }], { x: 6.9, y: 1.7, w: 5.7, h: 4.5, holeSize: 60, chartColors: ['6A4BD0', 'D9D3E6'], showPercent: false, showValue: false, showLabel: false, showLegend: true, legendPos: 'b', legendFontSize: 16, legendColor: INK, legendFontFace: FONT, dataBorder: { pt: 2, color: 'FFFFFF' } });
+    text(s, `Fuente: Search Console, ${period(g.from || g.ai?.from, g.to || g.ai?.to)}.`, 0.8, 6.4, 11.7, 0.4, { fontSize: 14, color: SOFT });
+    const path = (u) => { try { return decodeURI(new URL(u).pathname); } catch { return u; } };
+    if (g.risk.length) {
+      s = slide(g.risk.length === 1 ? 'Una página con visitas tiene algo que arreglar' : `${g.risk.length} páginas con visitas tienen algo que arreglar`, 'Son las primeras que tocaría: ya reciben clics de Google, así que cualquier mejora la nota más gente. Los clics son del periodo exportado y no se puede prometer cuánto subirán.');
+      table(s, [[head('Página'), head('Clics', { align: 'center' }), head('Qué le pasa')], ...g.risk.slice(0, 7).map((x) => [cell(cut(path(x.url), 50), { fontSize: 15 }), cell(num(x.clicks), { fontSize: 16, bold: true, align: 'center' }), cell(cut(x.notes.join(', '), 62), { fontSize: 15 })])], 1.85, [5.0, 1.3, 5.4], { rowH: 0.58 });
+    }
+    if (g.chances?.length) {
+      s = slide('Estas búsquedas tienen recorrido', 'La web ya aparece en ellas, pero con una posición media entre 4 y 20. Mejorar la página que responde a cada una es una buena pista de por dónde seguir. Es una orientación, no una previsión.');
+      table(s, [[head('Búsqueda'), head('Posición media', { align: 'center' }), head('Apariciones', { align: 'center' }), head('Clics', { align: 'center' })], ...g.chances.slice(0, 7).map((q) => [cell(cut(q.key, 70), { fontSize: 16 }), cell(q.position.toLocaleString('es-ES', { maximumFractionDigits: 1 }), { fontSize: 16, align: 'center' }), cell(num(q.impressions), { fontSize: 16, align: 'center' }), cell(num(q.clicks), { fontSize: 16, align: 'center' })])], 1.85, [6.1, 2.0, 2.0, 1.6], { rowH: 0.58 });
+    }
+  }
 
   // 5. Fortalezas
   if (a.strengths.length) {
@@ -187,15 +209,15 @@ export function buildDeck(Pptx, a, { brand, client, color = '#ffd64f', logos = {
 
   // 15. Medir
   s = slide('Así sabremos si está funcionando', 'Antes de tocar nada, conviene apuntar los datos de hoy. Sin ese punto de partida no se puede saber si algo mejora. Ninguna de estas cifras se puede prometer de antemano.');
-  table(s, [[head('Qué miramos'), head('Dónde'), head('Cada cuánto')], ...[['Páginas que aparecen en Google', 'Search Console', 'Cada mes'], ['Búsquedas y clics que recibe la web', 'Search Console', 'Cada mes'], ['Contactos o ventas que llegan de la web', 'Analytics o vuestro CRM', 'Cada mes'], ['Veces que las IA citan la web', 'Las mismas preguntas, repetidas', 'Cada mes'], ['Problemas pendientes', 'Repetir esta auditoría', 'Cada tres meses']].map((x) => x.map((c) => cell(c, { fontSize: 16 })))], 1.85, [5.4, 4.0, 2.3], { rowH: 0.65 });
+  table(s, [[head('Qué miramos'), head('Dónde'), head('Cada cuánto')], ...[['Páginas que aparecen en Google', 'Search Console', 'Cada mes'], ['Búsquedas y clics que recibe la web', 'Search Console', 'Cada mes'], ['Contactos o ventas que llegan de la web', 'Analytics o vuestro CRM', 'Cada mes'], ['Clics que llegan de la IA de Google', 'Search Console, IA generativa', 'Cada mes'], ['Veces que las IA citan la web', 'Las mismas preguntas, repetidas', 'Cada mes'], ['Problemas pendientes', 'Repetir esta auditoría', 'Cada tres meses']].map((x) => x.map((c) => cell(c, { fontSize: 16 })))], 1.85, [5.4, 4.0, 2.3], { rowH: 0.65 });
 
   // 16. Próximos pasos
   s = slide('Qué necesitamos decidir hoy', 'Cierra la reunión con decisiones concretas: qué se hace, quién y cuándo. Si falta alguien para decidir, agenda esa conversación antes de terminar.');
-  bullets(s, [top[0] ? `Dar el visto bueno a lo primero: ${top[0].title.charAt(0).toLowerCase()}${top[0].title.slice(1)}.` : 'Elegir qué contenido se trabaja primero.', 'Quién hará los cambios técnicos y quién los textos.', 'Acceso a Search Console y Analytics, para medir desde hoy.', 'Las preguntas que más os hacen los clientes, para llevarlas a la web.', 'Fecha de la próxima revisión.'], 0.8, 1.95, 11.2, 4.4, { fontSize: 24 });
+  bullets(s, [top[0] ? `Dar el visto bueno a lo primero: ${top[0].title.charAt(0).toLowerCase()}${top[0].title.slice(1)}.` : 'Elegir qué contenido se trabaja primero.', 'Quién hará los cambios técnicos y quién los textos.', a.gsc ? 'Acceso a Analytics, para medir contactos y ventas.' : 'Acceso a Search Console y Analytics, para medir desde hoy.', 'Las preguntas que más os hacen los clientes, para llevarlas a la web.', 'Fecha de la próxima revisión.'], 0.8, 1.95, 11.2, 4.4, { fontSize: 24 });
 
   // 17. Método
   s = slide('Cómo se ha hecho y hasta dónde llega', 'Esta diapositiva puede quedarse como anexo. Está para que cualquiera pueda comprobar en qué se basa cada punto.');
-  bullets(s, [`Revisión automática hecha el ${day}, sin iniciar sesión.`, `Muestra de ${a.site.checked} páginas de ${a.site.total} encontradas.`, 'Cada aviso se apoya en documentación, en un estudio o en una práctica habitual. Se indica en las notas.', 'No mide tráfico, posiciones, ventas ni enlaces de otras webs.', 'No garantiza posiciones en Google ni citas en las IA.'], 0.8, 1.85, 11.6, 3.4, { fontSize: 20 });
+  bullets(s, [`Revisión automática hecha el ${day}, sin iniciar sesión.`, `Muestra de ${a.site.checked} páginas de ${a.site.total} encontradas.`, 'Cada aviso se apoya en documentación, en un estudio o en una práctica habitual. Se indica en las notas.', a.gsc ? 'Los clics y posiciones son de Search Console. No se miden ventas ni enlaces de otras webs.' : 'No mide tráfico, posiciones, ventas ni enlaces de otras webs.', 'No garantiza posiciones en Google ni citas en las IA.'], 0.8, 1.85, 11.6, 3.4, { fontSize: 20 });
   text(s, 'Fuentes: documentación de Google Search Central y web.dev; RFC 9309; Aggarwal et al., GEO: Generative Engine Optimization, KDD 2024 (arXiv 2311.09735); Vercel y MERJ, The rise of the AI crawler, 2024.', 0.8, 5.7, 11.7, 0.9, { fontSize: 14, color: SOFT });
   return p;
 }

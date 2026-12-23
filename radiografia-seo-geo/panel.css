@@ -17,8 +17,8 @@ header { background: var(--sun); padding: 12px 18px 16px; }
 .top { display: flex; align-items: center; gap: 9px; min-height: 36px; }
 .top img { display: block; }
 #url { flex: 1; min-width: 0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#report, #again { flex: none; font-size: 13px; font-weight: 650; padding: 7px 13px; border-radius: 99px; background: var(--paper); }
-#report:hover, #again:hover { background: var(--mist); }
+#audit, #again { flex: none; font-size: 13px; font-weight: 650; padding: 7px 13px; border-radius: 99px; background: var(--paper); }
+#audit:hover, #again:hover { background: var(--mist); }
 h1 { font-size: 25px; line-height: 1.15; font-weight: 800; letter-spacing: -.01em; margin-top: 8px; text-wrap: balance; }
 #lead { margin-top: 4px; }
 

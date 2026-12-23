@@ -3,9 +3,10 @@ import { auditInPage, readPagesInPage } from './src/auditoria-lectura.js';
 import { AUDIT_PAGES, buildAudit, deckPrompt, dossier, plan, reportPrompt, wrap } from './src/auditoria.js';
 import { ENGINES } from './src/citas.js';
 import { el, link, shortUrl } from './src/dom.js';
-import { sendTo } from './src/enviar.js';
+import { allow, sendTo } from './src/enviar.js';
 import { FIRMA } from './src/firma.js';
 import { buildDeck, inkOn } from './src/presentacion.js';
+import { percent, period, readExport, sameSite, summarize } from './src/search-console.js';
 import { analyzeSite, discoverInPage, pickPages } from './src/site.js';
 
 const $ = (id) => document.getElementById(id);
@@ -115,12 +116,24 @@ async function audit() {
     for (const p of await inPage(readPagesInPage, slow, 15000)) pages[pages.findIndex((x) => x.url === p.url)] = p;
   }
   step('Ordenando los resultados…');
-  return buildAudit({ r: job.r, deep, site: analyzeSite(pages, found.source), pages, total, citas: job.citas, saved: job.saved, date: Date.now() });
+  return buildAudit({ r: job.r, deep, site: analyzeSite(pages, found.source), pages, total, citas: job.citas, saved: job.saved, gsc: job.gsc, date: Date.now() });
 }
 
 const table = (heads, rows) => el('table', '', el('thead', '', el('tr', '', ...heads.map((h) => { const t = el('th', '', h); t.scope = 'col'; return t; }))),
   el('tbody', '', ...rows.map(([first, ...rest]) => { const t = el('th', '', first); t.scope = 'row'; return el('tr', '', t, ...rest.map((c) => el('td', '', c))); })));
 const level = (l) => el('span', `level ${l}`, LEVELS[l]);
+
+const nf = (n) => n.toLocaleString('es-ES');
+function gscView(a) {
+  const g = a.gsc, facts = [];
+  if (g.clicks !== undefined) facts.push(['Clics desde Google', nf(g.clicks)], ['Veces que ha aparecido', nf(g.impressions)], ['De cada 100 que la ven, entran', g.ctr === null ? 'Sin dato' : (g.ctr * 100).toLocaleString('es-ES', { maximumFractionDigits: 1 })]);
+  if (g.ai) facts.push(['Clics desde la IA de Google', g.ai.clicks === null ? 'Sin dato' : nf(g.ai.clicks)], ['Apariciones en la IA de Google', nf(g.ai.impressions)], ['Parte de los clics que llega de la IA', g.ai.share === null ? 'Faltan días comunes' : percent(g.ai.share)]);
+  return [el('h2', '', 'Lo que dice Search Console'), el('p', 'q', `Datos ${period(g.from || g.ai?.from, g.to || g.ai?.to)}.${g.ai ? ' Los clics de la IA ya están incluidos en el total. Google no dice qué búsquedas los trajeron ni separa AI Overviews de AI Mode.' : ''}`),
+    el('dl', 'facts', ...facts.map(([k, v]) => el('div', '', el('dt', '', k), el('dd', '', v)))),
+    ...(g.risk.length ? [el('h3', '', 'Páginas con visitas y algo que arreglar'), table(['Página', 'Clics', 'Qué le pasa'], g.risk.map((p) => [link(p.url), nf(p.clicks), p.notes.join(', ')]))] : []),
+    ...(g.ai?.pages.length ? [el('h3', '', 'Páginas que más salen en la IA de Google'), table(['Página', 'Clics', 'Apariciones'], g.ai.pages.slice(0, 8).map((p) => [link(p.key), g.ai.clicks === null ? 'Sin dato' : nf(p.clicks), nf(p.impressions)]))] : []),
+    ...(g.chances?.length ? [el('h3', '', 'Búsquedas con recorrido'), el('p', 'hint', 'Posición media entre 4 y 20, ordenadas por apariciones. Es una pista de por dónde seguir, no una previsión.'), table(['Búsqueda', 'Posición media', 'Apariciones', 'Clics'], g.chances.map((q) => [q.key, q.position.toLocaleString('es-ES', { maximumFractionDigits: 1 }), nf(q.impressions), nf(q.clicks)]))] : [])];
+}
 
 function render() {
   const a = job.audit, o = options();
@@ -135,6 +148,7 @@ function render() {
     el('h2', '', a.priorities.length ? 'Qué haría primero' : 'No hay problemas técnicos que resolver'),
     ...(a.priorities.length ? [el('ol', 'prio', ...a.priorities.map((p, i) => el('li', '', el('b', 'n', String(i + 1)), el('h3', '', p.title), level(p.level), el('p', '', `${p.why} ${p.how}`),
       el('small', '', `Lo visto: ${p.evidence}. Quién: ${p.who.toLowerCase()}. Esfuerzo estimado: ${p.effort.toLowerCase()}.`))))] : [el('p', '', 'El siguiente paso es el contenido: pide el informe extenso a tu IA para ver qué preguntas de clientes quedan sin responder.')]),
+    ...(a.gsc ? gscView(a) : []),
     el('h2', '', 'Plan de 90 días'),
     el('div', 'months', ...plan(a).map((m) => el('div', '', el('h3', '', `${m.when}: ${m.title.charAt(0).toLowerCase()}${m.title.slice(1)}`), el('ul', '', ...(m.items.length ? m.items : ['Mantener lo que ya funciona.']).map((t) => el('li', '', t)))))),
     ...a.areas.flatMap((x) => {
@@ -147,11 +161,14 @@ function render() {
     el('h2', '', 'Todas las páginas revisadas'), el('p', 'q', `${a.site.checked} de ${a.site.total} encontradas.`),
     table(['Página', 'Estado', 'Qué le pasa', 'Palabras'], a.pages.map((p) => [el('span', '', p.title || 'Sin título', el('br'), link(p.url)), level(p.level || 'unknown'), p.notes.join(', ') || 'Nada detectado', p.words === undefined ? '' : p.words.toLocaleString('es-ES')])),
     el('h2', '', 'Hasta dónde llega'),
-    el('p', '', 'Es una revisión automática de una muestra de páginas, vista desde fuera y sin iniciar sesión. No incluye tráfico, posiciones, ventas ni enlaces de otras webs, y no garantiza resultados. La velocidad se midió en una sola visita. «Sin comprobar» no significa que esté mal.'));
-  $('ai-report').textContent = `Escribirlo con ${engine().name}`;
-  $('ai-deck').textContent = `Pedírsela a ${engine().name}`;
+    el('p', '', `Es una revisión automática de una muestra de páginas, vista desde fuera y sin iniciar sesión. ${a.gsc ? 'Los clics y posiciones vienen de Search Console. No incluye' : 'No incluye tráfico, posiciones,'} ventas ni enlaces de otras webs, y no garantiza resultados. La velocidad se midió en una sola visita. «Sin comprobar» no significa que esté mal.`));
+  labels();
   $('logos').hidden = !logos.client && !logos.mine;
-  $('deliver').hidden = $('result').hidden = false;
+  $('result').hidden = false;
+}
+function labels() {
+  $('ai-report').textContent = `Mandar a ${engine().name} que lo escriba`;
+  $('ai-deck').textContent = `Mandar a ${engine().name} que haga la PPT`;
 }
 
 function say(id, text, good = true) {
@@ -160,19 +177,26 @@ function say(id, text, good = true) {
   n.hidden = false;
   n.classList.toggle('no', !good);
 }
-const working = (id, work) => { $(id).onclick = async () => { $(id).disabled = true; try { await work(); } finally { $(id).disabled = false; } }; };
+// Cualquier botón hace antes la auditoría si falta. El permiso se pide primero, mientras dura el clic.
+const working = (id, work, usesAi) => { $(id).onclick = async () => {
+  $(id).disabled = true;
+  try {
+    if (usesAi) await allow(engine());
+    if (job.audit || await start()) await work();
+  } finally { $(id).disabled = false; }
+}; };
 let chatTab, chatIa; // conversación en la que se pidió el informe
 working('ai-report', async () => {
   const o = options();
   chatIa = engine().id;
   chatTab = await sendTo(engine(), reportPrompt(job.audit, o), (t, g) => say('say-report', t, g), { extra: wrap(dossier(job.audit, o)) });
-});
+}, true);
 working('ai-deck', async () => {
   const o = options();
   const reuse = chatIa === engine().id && await chrome.tabs.get(chatTab).then((t) => !!t.url, () => false) ? chatTab : undefined;
   const files = [logos.client && { name: 'logo-cliente.png', data: logos.client.data }, logos.mine && { name: 'logo-presentacion.png', data: logos.mine.data }].filter(Boolean);
   await sendTo(engine(), deckPrompt(job.audit, o, !!reuse), (t, g) => say('say-deck', t, g), { extra: reuse ? '' : wrap(dossier(job.audit, o)), files, reuse });
-});
+}, true);
 working('pptx', async () => {
   say('say-deck', 'Preparando la presentación…');
   try {
@@ -181,11 +205,58 @@ working('pptx', async () => {
     say('say-deck', 'Descargada. Se abre con PowerPoint, Keynote o Google Presentaciones, y lleva el guion en las notas.');
   } catch (e) { console.error(e); say('say-deck', 'No se pudo crear la presentación. Prueba a quitar los logos y repite.', false); }
 });
-$('pdf').onclick = () => window.print();
-$('data').onclick = () => download(new Blob([dossier(job.audit, { ...options(), full: true })], { type: 'text/markdown' }), fileName('Datos de la auditoría', 'md'));
+working('pdf', () => window.print());
+working('data', () => download(new Blob([dossier(job.audit, { ...options(), full: true })], { type: 'text/markdown' }), fileName('Datos de la auditoría', 'md')));
 $('logos').onclick = async () => {
   for (const [l, n] of [[logos.client, 'logo-cliente.png'], [logos.mine, 'logo-presentacion.png']]) if (l) download(await (await fetch(l.data)).blob(), n);
 };
+
+const raw = {}; // lo leído de cada informe, solo mientras esta pestaña está abierta
+function showGsc(problem) {
+  const g = job.gsc, m = $('gsc-msg');
+  m.classList.toggle('no', !!problem);
+  m.textContent = problem || [g.clicks !== undefined && `${nf(g.clicks)} clics de Google leídos.`, g.ai && (g.ai.clicks === null ? `${nf(g.ai.impressions)} apariciones en la IA leídas; el archivo no trae clics.` : `${nf(g.ai.clicks)} clics desde la IA leídos.`), g.ai?.share != null && `Son el ${percent(g.ai.share)} de los clics en los días comunes.`,
+    g.ai && g.clicks !== undefined && g.ai.share === null && g.ai.clicks !== null && 'No puedo calcular la parte que llega de la IA: exporta los dos informes con las mismas fechas.'].filter(Boolean).join(' ');
+  if (!problem) $('gsc-state').textContent = 'Añadidos';
+}
+async function addGsc(which) {
+  const files = [...$(`gsc-${which}`).files];
+  if (!files.length) return;
+  try {
+    const next = { ...raw, [which]: await readExport(files) };
+    const data = summarize(next);
+    if (!sameSite(data, new URL(job.r.url).hostname)) return showGsc('Ese archivo es de otra web. Revisa la propiedad elegida en Search Console.');
+    raw[which] = next[which];
+    job.gsc = data;
+    job.audit = undefined; // hay que rehacerla con los datos nuevos
+    $('result').hidden = true;
+    await chrome.storage.session.set({ [key]: job });
+    showGsc();
+  } catch (e) { console.warn(e); showGsc('No reconozco ese archivo. Usa el ZIP o los CSV tal como los descarga Search Console.'); }
+}
+
+async function start() {
+  $('msg').textContent = '';
+  $('go').disabled = true;
+  $('working').hidden = false;
+  $('result').hidden = true;
+  $('working').scrollIntoView({ block: 'center' });
+  try {
+    job.audit = await audit();
+    await chrome.storage.session.set({ [key]: job }).catch(console.warn);
+    render();
+    $('go').textContent = 'Repetir la auditoría';
+    return true;
+  } catch (err) {
+    console.error(err);
+    $('msg').textContent = 'La auditoría se ha cortado. Puede que hayas cerrado la pestaña de la web o cambiado de página. Vuelve a ella y pulsa el icono de la extensión.';
+    $('msg').scrollIntoView({ block: 'center' });
+    return false;
+  } finally {
+    $('working').hidden = true;
+    $('go').disabled = false;
+  }
+}
 
 if (!job) {
   $('title').textContent = 'Esta auditoría ya no está';
@@ -213,29 +284,14 @@ if (!job) {
   $('brand').onchange = () => { settings.name = $('brand').value.trim(); save(); };
   $('color').oninput = () => { settings.color = $('color').value; paint(); };
   $('color').onchange = save;
-  $('ia').onchange = () => { chrome.storage.local.set({ ia: $('ia').value }); if (job.audit) render(); };
+  $('ia').onchange = () => { chrome.storage.local.set({ ia: $('ia').value }); labels(); if (job.audit) render(); };
   $('context').onchange = () => chrome.storage.local.set({ [job.contextKey]: $('context').value.trim() });
   $('client').oninput = $('brand').oninput = () => { if (job.audit) render(); };
-  $('setup').onsubmit = async (e) => {
-    e.preventDefault();
-    $('msg').textContent = '';
-    $('go').disabled = true;
-    $('working').hidden = false;
-    $('deliver').hidden = $('result').hidden = true;
-    $('working').scrollIntoView({ block: 'center' });
-    try {
-      job.audit = await audit();
-      await chrome.storage.session.set({ [key]: job }).catch(console.warn);
-      render();
-      $('go').textContent = 'Repetir la auditoría';
-      $('deliver').scrollIntoView({ block: 'start' });
-    } catch (err) {
-      console.error(err);
-      $('msg').textContent = 'La auditoría se ha cortado. Puede que hayas cerrado la pestaña de la web o cambiado de página. Vuelve a ella y pulsa el icono de la extensión.';
-    }
-    $('working').hidden = true;
-    $('go').disabled = false;
-  };
+  $('setup').onsubmit = async (e) => { e.preventDefault(); if (await start()) $('result').scrollIntoView({ block: 'start' }); };
+  for (const which of ['web', 'ai']) $(`gsc-${which}`).onchange = () => addGsc(which);
+  if (job.gsc) showGsc();
+  labels();
+  $('deliver').hidden = false;
   $('setup').hidden = false;
   if (job.audit) { render(); $('go').textContent = 'Repetir la auditoría'; }
 }
