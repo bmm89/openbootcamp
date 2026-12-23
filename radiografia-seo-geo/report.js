@@ -1,5 +1,6 @@
 import { BASES, LEVELS, compare, toMarkdown, verdict } from './src/analyze.js';
 import { el, link, shortUrl } from './src/dom.js';
+import { FIRMA } from './src/firma.js';
 import { progressText } from './src/progress.js';
 
 const $ = (id) => document.getElementById(id);
@@ -7,7 +8,7 @@ const key = `report-${new URLSearchParams(location.search).get('id')}`;
 const data = (await chrome.storage.session.get(key))[key];
 const settings = (await chrome.storage.local.get('brand')).brand || {};
 // Firma por defecto; si se borra el campo, el informe sale sin firma.
-settings.name ??= 'Berta Mallenco';
+settings.name ??= FIRMA;
 
 function item(c, extra = []) {
   return el('li', '', el('span', `level ${c.level}`, LEVELS[c.level]),
